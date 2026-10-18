@@ -213,13 +213,15 @@ The request lasts ten minutes and survives an app reload. The email browser is o
 
 ### Conversations and models
 
-Choose a prompt card, write a message and tap Send. On Mac, **⌘ Enter** sends; **Ctrl Enter** also works. **New conversation** starts a separate chat. Select a model in the composer to change the next response; older responses keep their model attribution.
+Choose a prompt from the vertical list, write a message and tap Send. On Mac, **⌘ Enter** sends; **Ctrl Enter** also works. **New conversation** starts a separate chat. Select a model in the composer to change the next response; older responses keep their model attribution.
 
 The configured list is GLM Latest, DeepSeek Pro Latest, Kimi K3, MiMo v2.6 Pro, Qwen 3.8 Max 0902, Claude Sonnet Latest, and Muse Wonder. GLM is the default. Edit [lib/models.ts](lib/models.ts) and redeploy to change the list. Input-price labels/order are a checked-in snapshot; runtime preflight checks fetched pricing and capacity.
 
+After the first completed exchange in a new chat, MultiChat makes one short title request using `~deepseek/deepseek-v4-flash-latest` through OpenRouter. This uses only bounded excerpts of that exchange, without your system prompt. Title calls use the same budget checks, appear as **Chat title** in usage details, and count in conversation totals. If unavailable, over budget or interrupted, the chat keeps **New conversation**; reopening does not retry the paid request. Existing chats are not renamed.
+
 ### Edit prompts
 
-Open **Prompt library** to create, edit, duplicate or archive a prompt. Saving affects the **next turn of every linked conversation** immediately, without redeployment. An already-running response retains its original instructions. Existing messages stay unchanged.
+Open **Prompt library** to browse the vertical list. **New prompt** and selecting an existing prompt open a separate editor, with a **Prompt library** back button. The editor supports saving, duplicating and archiving. Saving affects the **next turn of every linked conversation** immediately, without redeployment. An already-running response retains its original instructions. Existing messages stay unchanged.
 
 A starter message is prefilled when starting a conversation. **Version history → Load revision** loads old text into the editor; **Save prompt** makes it current. Duplicate a prompt when you want an independent variation. Archive hides it from new-chat choices while preserving existing conversations.
 

@@ -2,7 +2,7 @@ import {test,expect,type Page} from '@playwright/test';
 import {randomUUID} from 'node:crypto';
 const now='2026-10-17T12:00:00.000Z';
 function fixture(){
- const prompts=['Everyday','Thinking partner','Writing desk'].map((title,i)=>({id:randomUUID(),title,instructions:['Be a thoughtful, clear, and useful conversational partner. Answer directly.','Help me think carefully. Explore assumptions and tradeoffs.','Help me write and edit. Preserve my voice and use plain language.'][i],starter:'',version:1,archived:false,created_at:now,updated_at:now}));
+ const prompts=['Everyday','Thinking partner','Writing desk','Research','Planning'].map((title,i)=>({id:randomUUID(),title,instructions:['Be a thoughtful, clear, and useful conversational partner. Answer directly.','Help me think carefully. Explore assumptions and tradeoffs.','Help me write and edit. Preserve my voice and use plain language.'][i%3],starter:'',version:1,archived:false,created_at:now,updated_at:now}));
  return {prompts,revisions:prompts.map(p=>({...p,id:randomUUID(),prompt_id:p.id})),conversations:[] as any[],messages:[] as any[],generations:[] as any[],usage:[] as any[]};
 }
 async function setup(page:Page){
@@ -45,7 +45,7 @@ test('private login, recovery, and responsive layout',async({page},info)=>{
 
 test('prompt edits, model switching, conversation costs, and rewind',async({page},info)=>{
  const state=await setup(page);const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
- await page.goto('/');await expect(page.getByRole('heading',{name:/Where shall we/})).toBeVisible();
+ await page.goto('/');await expect(page.getByRole('heading',{name:'Choose a prompt'})).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await page.screenshot({path:`test-results/${info.project.name}-home.png`,fullPage:true});
  await page.getByLabel('Message',{exact:true}).fill('What makes a useful question?');await page.getByRole('button',{name:'Send message',exact:true}).click();
@@ -88,7 +88,7 @@ test('email-browser approval signs the requesting PWA in after a reload',async({
  const gmail=await browser.newContext();const emailPage=await gmail.newPage();await emailPage.route('**/auth/approve',r=>r.fulfill({contentType:'text/html',body:'<html><form action="/auth/complete"><button>Approve sign-in</button></form></html>'}));
  await emailPage.goto('http://127.0.0.1:3000/auth/approve');await emailPage.getByRole('button',{name:'Approve sign-in',exact:true}).click();
  await expect(emailPage.getByRole('heading',{name:'Sign-in approved.',exact:true})).toBeVisible();
- approved=true;await page.bringToFront();await expect(page.getByRole('heading',{name:/Where shall we/})).toBeVisible({timeout:10000});
+ approved=true;await page.bringToFront();await expect(page.getByRole('heading',{name:'Choose a prompt'})).toBeVisible({timeout:10000});
  expect(emails).toBe(1);await gmail.close();
 });
 
@@ -100,4 +100,16 @@ test('expired mobile sign-in asks for a fresh email',async({page})=>{
  await page.goto('/');await page.getByLabel('Email address').fill('owner@example.com');await page.getByRole('button',{name:'Send sign-in email',exact:true}).click();
  await expect(page.getByRole('alert').filter({hasText:'This sign-in request expired.'})).toBeVisible();
  await expect(page.getByRole('button',{name:'Use a different email or request a fresh link',exact:true})).toBeVisible();
+});
+
+test('all prompts form vertical lists and editing has its own screen',async({page})=>{
+ await setup(page);await page.goto('/');
+ const cards=page.locator('.prompt-card');await expect(cards).toHaveCount(5);
+ const boxes=await cards.evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width};}));
+ expect(boxes.every((r,i)=>r.x===boxes[0].x&&(!i||r.y>boxes[i-1].y))).toBe(true);
+ await nav(page,/Prompt library/);await expect(page.locator('.prompt-list-item')).toHaveCount(5);await expect(page.getByLabel('Instructions',{exact:false})).toHaveCount(0);
+ await page.getByRole('button',{name:'New prompt',exact:true}).click();await expect(page.getByRole('heading',{name:'New prompt',exact:true})).toBeVisible();await expect(page.locator('.prompt-list-item')).toHaveCount(0);
+ await page.getByRole('button',{name:'Prompt library',exact:true}).click();await page.getByRole('button',{name:/Planning.*conversations/}).click();
+ await expect(page.getByRole('heading',{name:'Edit prompt',exact:true})).toBeVisible();await expect(page.getByLabel('Name',{exact:true})).toHaveValue('Planning');await expect(page.locator('.prompt-list-item')).toHaveCount(0);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });

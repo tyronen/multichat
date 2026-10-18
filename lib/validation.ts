@@ -18,7 +18,7 @@ export const backupSchema=z.object({format:z.literal('multichat-v1'),data:z.obje
  revisions:z.array(z.object({id,prompt_id:id,version,title,instructions,starter,created_at:time})).max(5000),
  conversations:z.array(z.object({id,title,prompt_id:id,model:z.string().min(1).max(150),created_at:time,updated_at:time})).max(2000),
  messages:z.array(z.object({id,conversation_id:id,seq:z.number().int().positive(),role:z.enum(['user','assistant']),content:z.string().max(500000),generation_id:id.nullable(),created_at:time})).max(30000),
- generations:z.array(z.object({id,conversation_id:id,model:z.string().min(1).max(150),prompt_revision_id:id,status:z.enum(['pending','streaming','completed','interrupted','failed','cancelled']),created_at:time})).max(15000),
+ generations:z.array(z.object({purpose:z.enum(['chat','title']).optional(),id,conversation_id:id,model:z.string().min(1).max(150),prompt_revision_id:id,status:z.enum(['pending','streaming','completed','interrupted','failed','cancelled']),created_at:time})).max(15000),
  usage:z.array(z.object({generation_id:id,cost:money.nullable(),reserved:money,tokens:z.record(z.string(),z.unknown()).nullable(),created_at:time})).max(15000),
 })}).superRefine(({data:d},ctx)=>{
  const all=[...d.prompts,...d.revisions,...d.conversations,...d.messages,...d.generations].map(x=>x.id);

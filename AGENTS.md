@@ -48,7 +48,7 @@ The app reads its database target from environment variables, not `supabase/conf
 | Area | Entry points and responsibility |
 | --- | --- |
 | App shell | `app/page.tsx`, `app/layout.tsx`, `app/globals.css`: client entry, metadata, viewport and responsive styling. |
-| UI and client state | `components/chat-app.tsx`: conversation selection, SSE consumption, drafts, foreground refresh, login polling, prompt revisions, import/export and settings. |
+| UI and client state | `components/chat-app.tsx`: separate prompt-library/editor screens, conversation selection, SSE consumption, drafts, foreground refresh, login polling, prompt revisions, import/export and settings. |
 | Response rendering | `components/markdown.tsx`: GFM, raw HTML omitted, remote images replaced with text, external links isolated. |
 | API foundations | `lib/server.ts`: Supabase cookie adapter, `owner()`, `command()`, origin checks, bounded JSON reads, safe errors and no-store responses. |
 | Data API | `app/api/data/route.ts`: state/export GET; validated mutations and backup import POST. |
@@ -56,6 +56,7 @@ The app reads its database target from environment variables, not `supabase/conf
 | OpenRouter integration | `lib/openrouter.ts`: model metadata cache, pricing/context preflight and generation-cost lookup. |
 | Accounting and streaming helpers | `lib/core.ts`: decimal costs, display rounding, conservative input estimate and SSE parsing. |
 | Model configuration | `lib/models.ts`: curated allowlist, default, input-price labels, context and output limits. Shared with UI and server validation. |
+| Automatic chat titles | `lib/conversation-title.ts`: one bounded first-exchange title request using `~deepseek/deepseek-v4-flash-latest`, awaited after answer persistence; separate generation/usage entry and no chat message. |
 | Authentication | `app/api/auth/route.ts`, `app/api/auth/handoff/route.ts`, `app/auth/`: start Google/email sign-in, approve in the provider/email browser, claim in the original app, cancel, manual fallback and logout. |
 | Auth handoff implementation | `lib/auth-handoff.ts`, `lib/auth-handoff-client.ts`, `lib/auth-handoff-crypto.ts`: RPC orchestration, in-memory PKCE storage, encryption and requesting-device proof. |
 | Cost recovery | `app/api/reconcile/route.ts`: reconcile up to five finished, non-imported generations with unknown charges per call. |
@@ -70,9 +71,10 @@ The `pc_` prefix and the first migration's `commonplace` filename are historical
 | Migration | What it contributes |
 | --- | --- |
 | `20261017230040_commonplace.sql` | Tables, indexes, RLS, owner configuration and original command implementation. |
-| `20261017230718_permissions_and_selection.sql` | Replaces `pc_command`, adjusts permissions and selected-conversation behaviour. This is the latest application-command body. |
+| `20261017230718_permissions_and_selection.sql` | Replaces `pc_command`, adjusts permissions and selected-conversation behaviour. Superseded by the conversation-titles migration below. |
 | `20261017232310_isolate_private_rpc.sql` | Moves privileged command/owner functions to `pc_private`; leaves public SECURITY INVOKER wrappers. |
 | `20261018010258_auth_handoff.sql` | Private encrypted sign-in attempts and credential-hash configuration; separate server-credential-gated RPC. |
+| `20261018105741_conversation_titles.sql` | Adds generation purpose (`chat`/`title`) and the latest `pc_private.pc_command` body: one title attempt per new chat, budget reservations, stale-title rejection, and independent cost reconciliation/import. |
 
 Application records live in `public.pc_prompts`, `pc_prompt_revisions`, `pc_conversations`, `pc_messages`, `pc_generations`, and `pc_usage`. `public.pc_config` holds the owner email. The handoff tables are `pc_private.pc_auth_config` and `pc_private.pc_auth_attempts`.
 
@@ -90,7 +92,7 @@ Make database changes in new migrations. Check function grants, RLS and the publ
 4. OpenRouter preflight checks current metadata (cached for 15 minutes), conservative UTF-8 input size, context capacity and maximum configured output cost. A rejected preflight finishes the placeholder as failed with zero model cost.
 5. The server calls OpenRouter with the selected model, provider price ceilings and data-collection restrictions. Provider fallback within that model is allowed; fallback to another model is not.
 6. The route emits SSE `start`, `delta`, `done` or `error` events, saves the provider generation ID early, and checkpoints partial output about every 1.2 seconds while chunks arrive.
-7. Final persistence precedes `done`. A 275-second abort leaves time within the route's 300-second limit. Disconnects and Stop abort the request; a database lease lets later commands recover abandoned generations.
+7. Final persistence precedes `done`. After the first completed exchange, a title call is awaited with a ten-second timeout and the remaining turn deadline. `title_begin` reserves spending and deduplicates; `title_finish` saves its charge even after rewind, but only applies the title if the conversation version still matches. Title failures do not fail the saved answer. Only `purpose=chat` generations block chat turns in SQL/UI. A 275-second abort leaves time within the route's 300-second limit. Disconnects and Stop abort the request; a database lease lets later commands recover abandoned generations.
 
 There are no durable background jobs or WebSockets. Reopening refreshes saved state; it must not automatically repeat a paid request.
 
@@ -145,7 +147,7 @@ Run from the repository root. Setup and full command instructions are in the REA
 | `npm run test:auth` | Actual Next auth routes against a local Supabase fixture, independent email/PWA cookies, real Chrome desktop/mobile-sized approval forms, Google popup and popup-blocked same-window PKCE flows, browser-generated Origin, null/foreign-origin and non-owner rejection, claim proof, replay, logout and expiry. Requires Google Chrome; starts port 3001 and uses `.next-handoff-test/`; sends no emails or Google requests. |
 | `npm run typecheck` / `npm run build` | Type and production-build checks. Run sequentially with the auth harness, which temporarily adjusts generated Next type paths and restores them. |
 | `npm run test:browser` | Desktop and iPhone-sized Chrome UI tests; requires a separately running app on port 3000. Authenticated data/streams are mocked; unauthenticated API guards are real. Not physical-iPhone validation. |
-| `tests/database.sql`, `tests/auth-handoff.sql` | SQL integration checks in rolled-back transactions using privileged access. Use a disposable database; the first inserts a fixed owner fixture, the second temporarily replaces the handoff credential hash. |
+| `tests/database.sql`, `tests/conversation-titles.sql`, `tests/auth-handoff.sql` | SQL integration checks in rolled-back transactions using privileged access. Use a disposable database; the first inserts a fixed owner fixture, the second temporarily replaces the handoff credential hash. |
 | `node scripts/check-deployment.mjs [URL]` | Public route/config-presence and unauthenticated/origin rejection checks; no owner emails or paid calls. Not a complete integration health check. |
 | `node scripts/smoke-openrouter.mjs` | Optional live, paid request to a hardcoded smoke-test model outside the chat allowlist and accounting ledger. |
 

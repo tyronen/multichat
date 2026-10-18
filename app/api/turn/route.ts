@@ -1,6 +1,7 @@
 import {owner,command,checkOrigin,readJSON,failure,AppError} from '@/lib/server';
 import {turnSchema} from '@/lib/validation';
-import {preflight} from '@/lib/openrouter';
+import {preflight,pricing} from '@/lib/openrouter';
+import {nameConversation} from '@/lib/conversation-title';
 import {readSSE,safeCharge} from '@/lib/core';
 export const runtime='nodejs';export const dynamic='force-dynamic';export const maxDuration=300;
 export async function POST(req:Request){
@@ -54,6 +55,10 @@ export async function POST(req:Request){
     if(abort.signal.aborted)throw new AppError('The response was interrupted.');
     const saved=await command(db,'finish',{generation_id:gid,status:'completed',content:text,provider_id:providerId,cost,tokens});
     if(!saved.active)throw new AppError('This response was stopped or its conversation changed.');
+    if(started.messages.length===1&&started.messages[0].role==='user')await nameConversation(gid,started.messages[0].content,text,abort.signal,{
+     command:(action,payload)=>command(db,action,payload),pricing,fetch,key:process.env.OPENROUTER_API_KEY!,
+     dailyBudget:process.env.DAILY_BUDGET_USD??'5',monthlyBudget:process.env.MONTHLY_BUDGET_USD??'20',turnLimit:process.env.MAX_TURN_USD??'0.50',
+    });
     emit({type:'done',generation_id:gid,cost});
    }catch(e){
     const message=abort.signal.aborted?'Response stopped or connection interrupted. Saved text is available when you reopen this chat.':e instanceof AppError?e.message:'The response could not finish. Please refresh before retrying.';
