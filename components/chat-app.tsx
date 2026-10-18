@@ -28,7 +28,7 @@ export default function ChatApp(){
  const [dashboard,setDashboard]=useState('https://supabase.com/dashboard');const [configured,setConfigured]=useState(true);
  const [editing,setEditing]=useState<string>();const [confirm,setConfirm]=useState<{text:string;run:()=>void}|null>(null);
  const [fontSize,setFontSize]=useState('normal');
- const controller=useRef<AbortController|null>(null);const selectedRef=useRef(selected);const generationRef=useRef<string|undefined>(undefined);const streamingRef=useRef(false);const scroll=useRef<HTMLDivElement>(null);const textarea=useRef<HTMLTextAreaElement>(null);const follow=useRef(true);const sequence=useRef(0);
+ const controller=useRef<AbortController|null>(null);const selectedRef=useRef(selected);const generationRef=useRef<string|undefined>(undefined);const streamingRef=useRef(false);const textarea=useRef<HTMLTextAreaElement>(null);const sequence=useRef(0);
  const conversation=data.conversations.find(c=>c.id===selected);
  const currentPrompt=data.prompts.find(p=>p.id===(conversation?.prompt_id??promptId));
  const visibleMessages=data.messages.filter(m=>m.conversation_id===selected);
@@ -61,11 +61,10 @@ export default function ChatApp(){
   if(!hasActive||streaming)return;const timer=setInterval(()=>void load(selectedRef.current),5000);return()=>clearInterval(timer);
  },[hasActive,streaming,load]);
  useEffect(()=>{if(gate==='ready'&&!streaming){request('/api/reconcile',{}).then(r=>{if(r.reconciled)void load(selectedRef.current);}).catch(()=>{});}},[gate,streaming,load]);
- useEffect(()=>{if(selectedRef.current&&follow.current)scroll.current?.scrollTo({top:scroll.current.scrollHeight,behavior:streaming?'instant':'smooth'});},[live,data.messages,streaming]);
  useEffect(()=>{if(textarea.current){textarea.current.style.height='auto';textarea.current.style.height=Math.min(textarea.current.scrollHeight,180)+'px';}},[draft]);
  useEffect(()=>{if(!notice)return;const t=setTimeout(()=>setNotice(''),6000);return()=>clearTimeout(t);},[notice]);
  async function mutate(body:unknown,reload=true){setBusy(true);setError('');try{const result=await request('/api/data',body);if(reload)await load(selectedRef.current);return result;}catch(e){problem(e);if(e instanceof RequestError&&e.status===409)await load(selectedRef.current);throw e;}finally{setBusy(false);}}
- function choose(id?:string){if(streaming){setNotice('Stop the current response before changing conversations.');return;}setSelected(id);selectedRef.current=id;setView('chat');setSidebar(false);setDraft('');setLive('');follow.current=true;void load(id);if(!id)setModel(DEFAULT_MODEL);}
+ function choose(id?:string){if(streaming){setNotice('Stop the current response before changing conversations.');return;}setSelected(id);selectedRef.current=id;setView('chat');setSidebar(false);setDraft('');setLive('');void load(id);if(!id)setModel(DEFAULT_MODEL);}
  function newChat(p?:Prompt){if(streaming){setNotice('Stop the current response before starting another conversation.');return;}choose();if(p){setPromptId(p.id);setDraft(p.starter);}else if(currentPrompt&&!currentPrompt.archived){setPromptId(currentPrompt.id);setDraft(currentPrompt.starter);}setTimeout(()=>textarea.current?.focus(),0);}
  async function changeModel(value:string){setModel(value);if(conversation){try{await mutate({action:'conversation_update',conversation_id:conversation.id,version:conversation.version,model:value});}catch{}}}
  async function changePrompt(value:string){if(conversation){try{await mutate({action:'conversation_update',conversation_id:conversation.id,version:conversation.version,prompt_id:value});}catch{}}else{setPromptId(value);const p=data.prompts.find(p=>p.id===value);if(!draft)setDraft(p?.starter??'');}}
@@ -73,7 +72,7 @@ export default function ChatApp(){
   if(streaming||busy||hasActive||(!regenerate&&!draft.trim()))return;
   if(!modelFor(model)){setError('Choose a configured model.');return;}
   setError('');let c=conversation;let accepted=false;const content=draft.trim();const originalDraft=draft;
-  setBusy(true);setLive('');follow.current=true;
+  setBusy(true);setLive('');
   try{
    if(!c){if(!currentPrompt)throw new Error('Choose a prompt first.');c=await request('/api/data',{action:'conversation_create',prompt_id:currentPrompt.id,model});setSelected(c!.id);selectedRef.current=c!.id;}
    controller.current=new AbortController();setStreamModel(model);setStreaming(true);streamingRef.current=true;setBusy(false);
@@ -116,7 +115,7 @@ export default function ChatApp(){
    {error&&<div className="error-banner" role="alert"><span>{error}</span><button className="text-button" onClick={()=>void load(selectedRef.current)}>Refresh</button><a href={dashboard} target="_blank" rel="noopener noreferrer">Dashboard ↗</a><button className="icon" aria-label="Dismiss error" onClick={()=>setError('')}><X size={14}/></button></div>}
    {view==='prompts'?<PromptLibrary data={data} onEdit={id=>{setEditing(id);setView('prompt-edit');}}/>:view==='prompt-edit'?<PromptEditor key={editing??'new'} data={data} editing={editing} onBack={()=>setView('prompts')} busy={busy} onSave={async(body)=>{const p=await mutate({action:'prompt_save',...body});setEditing(p.id);setNotice('Prompt saved. Linked conversations will use it on their next turn.');return p;}} onArchive={async(p)=>{await mutate({action:'prompt_archive',id:p.id,archived:!p.archived});}} onStart={newChat}/>:view==='settings'?<SettingsView data={data} dashboard={dashboard} fontSize={fontSize} setFontSize={v=>{setFontSize(v);localStorage.setItem('multichat-font-size',v);}} onLogout={logout} onError={problem} onImport={async(value)=>{await mutate(value);setNotice('Backup imported as new prompts and conversations.');}} onReconcile={async()=>{await request('/api/reconcile',{});await load(selectedRef.current);setNotice('Usage refreshed. Unavailable charges remain pending.');}}/>:
     <>
-    <div className="chat-scroll" ref={scroll} onScroll={()=>{if(scroll.current)follow.current=scroll.current.scrollHeight-scroll.current.scrollTop-scroll.current.clientHeight<150;}}>
+    <div className="chat-scroll">
      {!conversation?<div className="welcome"><h1>Choose a prompt</h1><p>Set the tone for your next conversation.</p><div className="prompt-cards">{data.prompts.filter(p=>!p.archived).map((p,i)=><button key={p.id} className={'prompt-card '+(promptId===p.id?'selected':'')} onClick={()=>{setPromptId(p.id);setDraft(p.starter);textarea.current?.focus();}}><span className="card-icon">{i===0?<MessageSquare size={20}/>:i===1?<Leaf size={20}/>:<FileText size={20}/>}</span><strong>{p.title}</strong><span>{p.instructions.slice(0,85)}{p.instructions.length>85?'…':''}</span><ArrowUpRight className="card-arrow" size={16}/></button>)}</div><button className="library-link" onClick={()=>setView('prompts')}>Make it your own in the prompt library <ArrowUpRight size={14}/></button></div>:
      <div className="messages"><div className="conversation-heading"><span className="eyebrow">A CONVERSATION WITH POSSIBILITIES</span><h1>{conversation.title}</h1><span>{currentPrompt?.title} <span className="dot-separator">·</span> Live prompt, version {currentPrompt?.version}</span></div>
       {visibleMessages.filter(m=>!(streaming&&m.generation_id===generationId)).map(m=>{const g=data.generations.find(g=>g.id===m.generation_id);const usage=data.usage.find(u=>u.generation_id===m.generation_id);const cumulative=g?costTotal(data.usage,data.generations,conversation.id,g.created_at):null;

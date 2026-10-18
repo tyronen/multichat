@@ -113,3 +113,46 @@ test('all prompts form vertical lists and editing has its own screen',async({pag
  await expect(page.getByRole('heading',{name:'Edit prompt',exact:true})).toBeVisible();await expect(page.getByLabel('Name',{exact:true})).toHaveValue('Planning');await expect(page.locator('.prompt-list-item')).toHaveCount(0);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
+
+test('incoming reply stays put through streaming, manual scrolling, and completion',async({page})=>{
+ const state=await setup(page);
+ const c={id:randomUUID(),title:'Reading a long reply',version:1,prompt_id:state.prompts[0].id,model:'qwen/qwen3.8-max-0902',created_at:now,updated_at:now};
+ state.conversations.push(c);
+ state.messages.push({id:randomUUID(),conversation_id:c.id,seq:1,role:'user',content:'An earlier question',generation_id:null,created_at:now},{id:randomUUID(),conversation_id:c.id,seq:2,role:'assistant',content:'Earlier context.\n\n'.repeat(60),generation_id:null,created_at:now});
+ // Deliver real SSE chunks on demand without calling a model or the live database.
+ await page.addInitScript(()=>{
+  const originalFetch=window.fetch;
+  (window as any).replyChunk=(event:unknown)=>{};
+  window.fetch=async(input,init)=>{
+   if(input==='/api/turn')return new Response(new ReadableStream({start(controller){
+    (window as any).replyChunk=(event:unknown)=>controller.enqueue(new TextEncoder().encode('data: '+JSON.stringify(event)+'\n\n'));
+    (window as any).replyEnd=()=>controller.close();
+   }}),{headers:{'Content-Type':'text/event-stream'}});
+   return originalFetch(input,init);
+  };
+ });
+ await page.goto('/?chat='+c.id);
+ const scroll=page.locator('.chat-scroll');
+ await expect(page.getByText('An earlier question',{exact:true})).toBeVisible();
+ await scroll.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+ const initial=await scroll.evaluate(el=>el.scrollTop);
+ await page.getByLabel('Message',{exact:true}).fill('Please continue');
+ await page.getByRole('button',{name:'Send message',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Stop response',exact:true})).toBeVisible();
+ const gid=randomUUID();
+ await page.evaluate(({gid,version})=>{(window as any).replyChunk({type:'start',generation_id:gid,version});(window as any).replyChunk({type:'delta',text:'New response.\n\n'.repeat(60)});},{gid,version:c.version});
+ await expect(page.locator('.live-response')).toContainText('New response.');
+ await expect.poll(()=>scroll.evaluate(el=>el.scrollTop)).toBeCloseTo(initial,0);
+ // Even scrolling to the bottom manually must not turn automatic following back on.
+ await scroll.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+ const manual=await scroll.evaluate(el=>el.scrollTop);
+ await page.evaluate(()=>(window as any).replyChunk({type:'delta',text:'More arriving text.\n\n'.repeat(40)}));
+ await expect(page.locator('.live-response')).toContainText('More arriving text.');
+ await expect.poll(()=>scroll.evaluate(el=>el.scrollTop)).toBeCloseTo(manual,0);
+ await scroll.evaluate(el=>{el.scrollTop=200;});
+ state.messages.push({id:randomUUID(),conversation_id:c.id,seq:3,role:'user',content:'Please continue',generation_id:null,created_at:now},{id:randomUUID(),conversation_id:c.id,seq:4,role:'assistant',content:'New response.\n\n'.repeat(60)+'More arriving text.\n\n'.repeat(40),generation_id:gid,created_at:now});
+ await page.evaluate(()=>{(window as any).replyChunk({type:'done'});(window as any).replyEnd();});
+ await expect(page.locator('.live-response')).toHaveCount(0);
+ await expect(page.locator('.message.assistant').last()).toContainText('More arriving text.');
+ await expect.poll(()=>scroll.evaluate(el=>el.scrollTop)).toBeCloseTo(200,0);
+});
