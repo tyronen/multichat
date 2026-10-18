@@ -8,8 +8,8 @@ export function newHandoff(){return {id:randomBytes(32).toString('base64url'),pr
 export function validAttempt(value:unknown):value is string{return typeof value==='string'&&tokenPattern.test(value);}
 export function proofHash(value:string){return createHash('sha256').update(value).digest('hex');}
 export function parseHandoffCookie(value:string|undefined){
- const [id,proof,...rest]=(value??'').split('.');
- return validAttempt(id)&&validAttempt(proof)&&rest.length===0?{id,proof}:null;
+ const [id,proof,method,...rest]=(value??'').split('.');
+ return validAttempt(id)&&validAttempt(proof)&&rest.length===0&&(method===undefined||method==='google')?{id,proof,...(method?{method}:{} )}:null;
 }
 function master(value:string){const key=Buffer.from(value,'base64url');if(key.length!==32)throw new Error('Invalid handoff key');return key;}
 export function handoffCredential(secret:string){return createHmac('sha256',master(secret)).update('multichat-handoff-rpc-v1').digest('hex');}

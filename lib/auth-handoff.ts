@@ -33,6 +33,19 @@ export async function sendHandoffEmail(req:Request,email:string){
   (await cookies()).set(HANDOFF_COOKIE,attempt.id+'.'+attempt.proof,cookieOptions());
  }catch(e){if(persisted)await handoffRpc('cancel',{id:attempt.id,proof_hash:proofHash(attempt.proof)}).catch(()=>{});throw e;}
 }
+export async function startGoogleHandoff(req:Request){
+ await cancelHandoff();const attempt=newHandoff();let persisted=false;
+ const client=pkceHandoffClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,{},async snapshot=>{
+  await handoffRpc('create',{id:attempt.id,proof_hash:proofHash(attempt.proof),verifier:sealHandoff(secret(),attempt.id,snapshot)});persisted=true;
+ });
+ const redirect=new URL('/auth/callback',requestOrigin(req));redirect.searchParams.set('attempt',attempt.id);
+ try{
+  const {data,error}=await client.auth.signInWithOAuth({provider:'google',options:{redirectTo:redirect.toString(),queryParams:{prompt:'select_account'}}});
+  if(error||!data.url||!persisted)throw new AppError('Google sign-in could not start. Please try again.',503);
+  (await cookies()).set(HANDOFF_COOKIE,attempt.id+'.'+attempt.proof+'.google',cookieOptions());
+  return data.url;
+ }catch(e){if(persisted)await handoffRpc('cancel',{id:attempt.id,proof_hash:proofHash(attempt.proof)}).catch(()=>{});throw e;}
+}
 export async function completeHandoff(id:string,code:string,flowId?:string){
  if(!validAttempt(id)||!code||code.length>2048)throw new AppError('Invalid sign-in link.');
  const attempt=await handoffRpc('verifier',{id});
@@ -53,7 +66,7 @@ export async function claimHandoff(){
  const jar=await cookies();const attempt=parseHandoffCookie(jar.get(HANDOFF_COOKIE)?.value);
  if(!attempt||!handoffEnabled())return {status:'idle'};
  const result=await handoffRpc('claim',{id:attempt.id,proof_hash:proofHash(attempt.proof)});
- if(result.status==='pending')return {status:'pending',email:process.env.OWNER_EMAIL};
+ if(result.status==='pending')return attempt.method==='google'?{status:'pending',method:'google'}:{status:'pending',email:process.env.OWNER_EMAIL,method:'email'};
  if(result.status!=='ready'||!result.session){jar.set(HANDOFF_COOKIE,'',{...cookieOptions(),maxAge:0});return {status:'expired'};}
  const tokens=z.object({access_token:z.string().min(1),refresh_token:z.string().min(1)}).parse(openHandoff(secret(),attempt.id,result.session));
  const client=await supabase();const {data,error}=await client.auth.setSession(tokens);

@@ -9,3 +9,4 @@
 @media(prefers-reduced-motion:reduce){*{animation:none!important;scroll-behavior:auto!important;transition:none!important}}
 
 .signin-steps{font-size:13px;line-height:1.8;color:#66735f;padding-left:21px;margin:20px 0}.signin-steps li{padding-left:5px;margin:12px 0}.signin-waiting{display:flex;align-items:center;gap:9px;font-size:11px;line-height:1.7;color:var(--green);padding:12px;background:var(--green-light);border-radius:6px}.signin-waiting svg{flex-shrink:0}.signin-resend{display:block;text-align:left;margin-top:10px;font-size:11px}.auth-complete{text-align:center}.auth-complete>svg{color:var(--green)}
+.google-signin{width:100%;min-height:44px;margin-top:12px}.signin-divider{display:flex;align-items:center;gap:12px;margin:18px 0;color:var(--muted);font-size:11px}.signin-divider::before,.signin-divider::after{content:"";height:1px;background:var(--line);flex:1}

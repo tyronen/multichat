@@ -1,11 +1,13 @@
 import {z} from 'zod';
 import {checkOrigin,failure,json,readJSON,supabase,AppError,requestOrigin} from '@/lib/server';
-import {handoffEnabled,sendHandoffEmail,cancelHandoff} from '@/lib/auth-handoff';
+import {handoffEnabled,sendHandoffEmail,startGoogleHandoff,cancelHandoff} from '@/lib/auth-handoff';
 export const runtime='nodejs';export const dynamic='force-dynamic';
 export async function POST(req:Request){try{
- checkOrigin(req);const body=z.object({action:z.enum(['send','verify','logout']),email:z.email().optional(),token:z.string().trim().min(6).max(4096).optional()}).parse(await readJSON(req,8192));
+ checkOrigin(req);const body=z.object({action:z.enum(['send','verify','logout','google','cancel_signin']),email:z.email().optional(),token:z.string().trim().min(6).max(4096).optional()}).parse(await readJSON(req,8192));
  const db=await supabase();
  if(body.action==='logout'){await db.auth.signOut();await cancelHandoff().catch(()=>{});return json({ok:true});}
+ if(body.action==='cancel_signin'){await cancelHandoff();return json({ok:true});}
+ if(body.action==='google')return json({url:await startGoogleHandoff(req),handoff:true});
  if(body.email?.toLowerCase()!==process.env.OWNER_EMAIL?.toLowerCase())throw new AppError('This app is private.',403);
  if(body.action==='send'){
  if(handoffEnabled()){await sendHandoffEmail(req,body.email!);return json({ok:true,handoff:true});}

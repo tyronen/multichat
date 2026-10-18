@@ -5,9 +5,29 @@ A private chat app for a Mac browser or an iPhone Home Screen. It supports edita
 - **App:** [multichat-topaz.vercel.app](https://multichat-topaz.vercel.app)
 - **Vercel project:** `multichat`
 - **Supabase project:** `vwnoukiccjbwhfbwsypg` ([dashboard](https://supabase.com/dashboard/project/vwnoukiccjbwhfbwsypg))
+- **Owner account:** `tyrone.nicholas@gmail.com`
+- **Google Auth project:** `formidable-pact-464910-h9`, displayed as MultiChat ([OAuth clients](https://console.cloud.google.com/auth/clients?project=formidable-pact-464910-h9), [Audience/test users](https://console.cloud.google.com/auth/audience?project=formidable-pact-464910-h9))
 - **Codebase guide:** [AGENTS.md](AGENTS.md)
 
 The existing production database and sign-in settings are already provisioned. For local development against that project, use its existing environment values and handoff secret. Do not generate a replacement secret or reapply the initial schema. The fresh-install steps below also cover deploying your own instance.
+
+## Returning to the existing installation
+
+Use Node.js **24.x**. From the repository root, inspect `git status --short` to see work already in progress. Run `npm ci` on a fresh checkout or after dependency/lockfile changes. With the existing `.env.local` in place, start the app:
+
+```sh
+npm run dev
+```
+
+Open [127.0.0.1:3000](http://127.0.0.1:3000), then choose **Continue with Google**. Each browser, origin and installed PWA needs its own session. Refresh/reopen an older app window to load the current login screen; sign out first if you want to test another sign-in method.
+
+**Localhost and production currently use the same database.** The same owner account sees the same chats, prompt library and spending history in both. Edits, rewinds, imports and model calls made locally affect those real records and costs. There is no separate development database for the normal app. The Google/email configuration and email quota are shared too.
+
+`npm run dev` uses the Supabase URL in `.env.local`. A `supabase/config.toml` file does not change that connection. Automated auth tests explicitly use a fake backend; SQL tests require a disposable database.
+
+If `.env.local` is missing, obtain the existing values securely and use `.env.example` as a list of required names. The OpenRouter key and handoff secret are not in Git. Copying the example alone will not reconnect an existing installation. The handoff secret must match the database hash and the production environment. Google's OAuth client secret is already managed in Supabase, not in `.env.local`.
+
+As of **18 October 2026**, Google sign-in and the email fallback are deployed, and the owner has confirmed that their Google account is already on the app's test-user list. Mobile email sign-in has been confirmed by the owner. Automated Google popup/same-window flows and the live provider redirect have been checked; a completed real Google login still needs owner confirmation. Future sessions should preserve this distinction rather than repeat initial provisioning.
 
 ## 1. Install the development environment
 
@@ -79,6 +99,18 @@ Execute the printed SQL in the Supabase SQL editor. It installs only a derived c
 
 Keep Supabase email authentication and email confirmation enabled. Initial sign-in can create the owner's Auth user; the app API and database independently restrict access to the configured owner. Never disable RLS or email verification to get past a setup error.
 
+### Configure Google sign-in
+
+For the existing installation, the Google client and Supabase provider are already configured; reuse the project linked above. For a new instance, Google sign-in avoids the email quota. In [Google Auth Platform](https://console.cloud.google.com/auth/clients), select/create a project and create a **Web application** OAuth client. Register the Supabase project's callback, such as:
+
+```text
+https://vwnoukiccjbwhfbwsypg.supabase.co/auth/v1/callback
+```
+
+This is Google's redirect back to Supabase, distinct from the app callbacks below. A local Next.js app using the same hosted Supabase project uses this same Google callback. JavaScript origins are not needed for this server OAuth flow; if you also configure them, use the actual origins (`https://multichat-topaz.vercel.app` and `http://127.0.0.1:3000`).
+
+Complete Google's Branding/Audience configuration. If the app is in Testing mode, add the owner email as a test user. Request only basic identity scopes (openid, email, profile). In Supabase **Authentication → Sign In / Providers → Google**, enable Google and save the matching client ID and secret. Keep **Skip nonce checks** and **Allow users without an email** off. The Google secret belongs only in Supabase; no extra app environment variable is required.
+
 ### Configure sign-in URLs
 
 In Supabase **Authentication → URL Configuration**, set the Site URL to your production origin. For the existing deployment it is:
@@ -112,6 +144,8 @@ npm run dev
 
 Open [127.0.0.1:3000](http://127.0.0.1:3000). The frontend runs locally but uses the Supabase project configured in `.env.local`; sharing production configuration means using real production chats. Restart the server after environment changes.
 
+Changing local TypeScript/CSS updates the local app; production code changes only after a Vercel deployment. Changes to shared database records appear in both apps when they refresh.
+
 To run a local production build instead:
 
 ```sh
@@ -139,6 +173,8 @@ node scripts/configure-vercel.mjs
 vercel deploy --prod
 ```
 
+For later code-only deployments, run the relevant checks and `vercel deploy --prod` from the already-linked project. Rerun `configure-vercel.mjs` when environment values change, not on every session. Verify the CLI is linked to `multichat` under `tyronenicholas-7726s-projects`; do not create another project for an ordinary update.
+
 The configuration script reads `.env.local`, uploads only the allowlisted app variables to **Production**, and marks the OpenRouter key and handoff secret sensitive. It passes values through stdin and prints variable names only. Fill every variable in the example, including the handoff secret. It does not configure Preview/Development or upload unrelated Vercel credentials.
 
 Once you know the production URL, ensure the Supabase Site URL and callbacks match it. Changing a domain requires updating those settings. Environment changes require another deployment to take effect. Keep preview deployments isolated from production secrets and data.
@@ -163,6 +199,10 @@ This checks public routes, basic configuration presence and rejection of unauthe
 3. Launch MultiChat from its Home Screen icon and sign in there. The installed app has its own sign-in context.
 
 ### Sign in on Mac or iPhone
+
+Choose **Continue with Google**, select the owner's Google account in the window that opens, then tap **Approve sign-in**. Return to the original app or its Home Screen icon to finish. If the browser blocks a new window, sign-in continues in the same window; **Open MultiChat** returns to the app after approval. This sends no email. Other Google accounts cannot access the app.
+
+Email remains available as a fallback:
 
 1. Enter the configured owner email in MultiChat and choose **Send sign-in email**.
 2. Open the newest email link. Gmail's in-app browser is fine.
@@ -204,7 +244,11 @@ Chats are private authenticated storage, not end-to-end encrypted: the app serve
 | Problem | What to do |
 | --- | --- |
 | “Please wait before requesting another email” | The current UI uses this message for email-related HTTP 429s. Avoid repeated requests. The built-in sender may have used its two-email hourly quota; there is also a per-user cooldown. Auth logs show which limit was hit. |
-| Link expired or approval did not reach the app | Return to the app that requested it, within ten minutes. Verify the callback entries and matching handoff secret/hash. Request a fresh email when necessary, respecting the email quota. |
+| Google cannot sign in | Use the configured owner account. Check the matching Google client/Supabase provider and callback. If Google reports a Testing/audience restriction, check the existing test-user entry before adding or recreating anything. |
+| Link expired or approval did not reach the app | Return to the app that requested it, within ten minutes. Verify the callback entries and matching handoff secret/hash. Start Google sign-in again, or request a fresh email if using the fallback, respecting the email quota. |
+| Approval was rejected by the browser | Reload the approval page. The app distinguishes this from expiry. Maintainers should check the approval-page referrer policy and origin validation; do not disable security checks. |
+| Sign-in approved, but the app stays at login | Return to the original app or choose Open MultiChat if using the same window. Reload to get the current app. Maintainers should run the same-window auth regression and check one-time session-claim handling. |
+| Localhost and production show different chats | Confirm both use the same Supabase project and the same owner identity; sessions are separate. Refresh to fetch current shared state. Do not import a backup merely to synchronise the two views. |
 | “This app is private” | Confirm the sign-in address, `OWNER_EMAIL` and `public.pc_config.owner_email` agree. |
 | Database unavailable | Use **Open Supabase dashboard**. If paused, resume the project, wait for it to become ready and retry. Other connectivity failures can produce the same recovery screen. |
 | Costs remain pending | Refresh costs in Settings. Some failures never expose enough provider metadata to resolve automatically; the app keeps the reservation instead of inventing a charge. |
@@ -220,7 +264,7 @@ npm run build
 npm run typecheck
 ```
 
-The auth harness requires Google Chrome, starts its own local server on port **3001**, uses a fake Supabase service and sends no real emails. It submits the actual approval form in desktop and mobile-sized browser contexts, including browser-generated headers. Run it separately from build/typecheck because it temporarily adjusts generated Next type paths.
+The auth harness requires Google Chrome, starts its own local server on port **3001**, uses a fake Supabase service and sends no real emails or Google requests. It exercises the Google button/popup, popup-blocked same-window return, PKCE redirect, actual approval forms, original-app polling and non-owner rejection in desktop and mobile-sized browser contexts. Run it separately from build/typecheck because it temporarily adjusts generated Next type paths.
 
 For UI checks, have Google Chrome installed, start `npm run dev` in another terminal, then run:
 

@@ -4,6 +4,37 @@ MultiChat is a private, single-owner chat PWA built with Next.js App Router, Rea
 
 Use [README.md](README.md) for environment setup, provisioning, deployment, and app usage. This file explains where behaviour lives and how to investigate or change it. Read `package.json` and the lockfile for installed versions.
 
+## Resume work in a new session
+
+1. Read this guide and the README's **Returning to the existing installation** section. Run `git status --short` and inspect changes relevant to the task; preserve work already in progress.
+2. Reuse the existing Vercel/Supabase/Google projects below. The schema and Google provider are already configured. Do not repeat fresh-install provisioning, create replacement OAuth clients, or regenerate `AUTH_HANDOFF_SECRET` merely because the chat session is new.
+3. Check the target environment without printing `.env.local`, secret values or credential-bearing URLs. The current local app uses the live database. `.env.local` and `.vercel/` are not committed; a fresh checkout needs the existing configuration supplied securely.
+4. Follow the file map and relevant flow below, then run checks appropriate to the change. Use `npm run test:auth` for auth work; it uses fixtures. SQL tests belong on a disposable database. Documentation-only edits need link/format checks, not live sign-ins or paid model calls.
+5. Distinguish local changes from deployed changes, and automated fixtures from a real owner login. Keep these guides current when changing auth, configuration, migrations or deployment behaviour.
+
+### Existing installation and environments
+
+| Resource | Current target |
+| --- | --- |
+| Production app | `https://multichat-topaz.vercel.app` |
+| Vercel | Project `multichat`, team `tyronenicholas-7726s-projects` |
+| Supabase | Project `vwnoukiccjbwhfbwsypg`, `tyronen's Org`, London |
+| Database/API origin | `https://vwnoukiccjbwhfbwsypg.supabase.co` |
+| Owner identity | `tyrone.nicholas@gmail.com`; must match server `OWNER_EMAIL` and `public.pc_config.owner_email` |
+| Google Auth Platform | Project `formidable-pact-464910-h9`, displayed as MultiChat; Web application OAuth client configured in Supabase |
+| Local app | `http://127.0.0.1:3000`, started with `npm run dev` |
+
+**Localhost and production currently share the same Supabase project and owner data.** Local prompt edits, rewinds, imports and model calls affect real records and spending. Authentication sessions are separate per origin/browser/PWA, but chats, prompts and usage are shared for the same owner identity. There is no separate development database configured for the normal Next.js app.
+
+The app reads its database target from environment variables, not `supabase/config.toml`. That file does not switch `npm run dev` to local Supabase. The auth test harness explicitly supplies its own fake backend on port 3001. Preview deployments receive no production environment from the repository's configuration script; check actual Vercel settings before assuming a preview has access.
+
+### Setup and validation status (18 October 2026)
+
+- Google sign-in and the email fallback are implemented and deployed. Google is the practical default because it sends no email; the built-in email quota is shared by localhost and production.
+- The Google client ID/provider/callback match. The owner has confirmed that their Google account is already listed under **Audience → Test users**. Do not treat the earlier empty-list observation as an outstanding setup task.
+- The owner confirmed a successful mobile email sign-in. A completed real Google login has not yet been reported in this session history; verify that separately when needed instead of claiming the fixture tests prove it.
+- Automated auth tests cover desktop/mobile-sized browser forms, separate browser contexts, Google popup and popup-blocked same-window navigation, reloads, non-owner denial and one-time session claims. Builds and public production guard checks passed. These are not physical-iPhone Google-login acceptance tests.
+
 ## Start here
 
 1. Read `lib/types.ts` for the state returned to the client and `lib/validation.ts` for accepted requests and backups.
@@ -25,7 +56,7 @@ Use [README.md](README.md) for environment setup, provisioning, deployment, and 
 | OpenRouter integration | `lib/openrouter.ts`: model metadata cache, pricing/context preflight and generation-cost lookup. |
 | Accounting and streaming helpers | `lib/core.ts`: decimal costs, display rounding, conservative input estimate and SSE parsing. |
 | Model configuration | `lib/models.ts`: curated allowlist, default, input-price labels, context and output limits. Shared with UI and server validation. |
-| Authentication | `app/api/auth/route.ts`, `app/api/auth/handoff/route.ts`, `app/auth/`: request email, approve in email browser, claim in original app, manual fallback and logout. |
+| Authentication | `app/api/auth/route.ts`, `app/api/auth/handoff/route.ts`, `app/auth/`: start Google/email sign-in, approve in the provider/email browser, claim in the original app, cancel, manual fallback and logout. |
 | Auth handoff implementation | `lib/auth-handoff.ts`, `lib/auth-handoff-client.ts`, `lib/auth-handoff-crypto.ts`: RPC orchestration, in-memory PKCE storage, encryption and requesting-device proof. |
 | Cost recovery | `app/api/reconcile/route.ts`: reconcile up to five finished, non-imported generations with unknown charges per call. |
 | Health/recovery | `app/api/health/route.ts`: basic configuration presence and dashboard URL; not a database, email or OpenRouter connectivity test. |
@@ -63,15 +94,18 @@ Make database changes in new migrations. Check function grants, RLS and the publ
 
 There are no durable background jobs or WebSockets. Reopening refreshes saved state; it must not automatically repeat a paid request.
 
-## Trace mobile sign-in
+## Trace Google and email sign-in
 
-The email may open in Gmail's browser while the user started in an installed PWA. Those browsers need not share cookies.
+Google authentication or an email link may open in another browser while the user started in an installed PWA. Those browsers need not share cookies. Both methods use the same encrypted handoff and require an explicit approval before the original app can claim a session.
 
 - `/api/auth` prepares PKCE storage, encrypts it into a ten-minute database attempt, sends the email and sets a separate random proof in the requesting app's HttpOnly cookie.
-- GET `/auth/callback?attempt=…&code=…` stages an encrypted approval cookie in the email browser, then redirects to `/auth/approve`. GET alone must never approve the original app; email scanners may visit links.
-- The user posts **Approve sign-in**. The server exchanges the code using the saved verifier, verifies the owner and stores the encrypted session. The email browser receives no chat session.
+- Its `google` action instead calls `signInWithOAuth`, returns a Supabase authorization URL and marks the proof cookie with `.google` so pending UI survives reloads. The client opens an isolated provider window, with same-window navigation if popups are blocked. No email is sent. `cancel_signin` cancels the pending attempt when switching methods.
+- GET `/auth/callback?attempt=…&code=…` stages an encrypted approval cookie in the provider/email browser, then redirects to `/auth/approve`. GET alone must never approve the original app; email scanners may visit links.
+- The user posts **Approve sign-in**. The server exchanges the code using the saved verifier, verifies the owner and stores the encrypted session. This callback does not issue a chat session; the requesting app must claim it.
 - The credential-free approval page uses `Referrer-Policy: same-origin` so native form submissions retain their `Origin` header. Callback URLs keep `no-referrer`. Do not set `no-referrer` on the approval form page or relax the origin check to accept `null`.
 - The original app polls `/api/auth/handoff` and checks on foregrounding. Only its proof can claim the session, once. The server sets normal HttpOnly session cookies there.
+- Keep `ChatApp`'s `loginReady` callback stable and share an in-flight claim through `Login`'s `claimRef`. Effect restarts must not consume a one-time session twice or discard its successful result. This previously broke the return from same-window Google sign-in; the popup-blocked regression covers it. **Open MultiChat** on the completion page supports that return path.
+- Google client credentials live in Supabase's provider configuration, not the app environment. Only the configured owner email can finish either method; other Google accounts are rejected before a session is saved. Keep Google nonce validation enabled and request only basic identity scopes.
 - Expiry, cancellation and claim remove attempts; expired rows are also cleaned on subsequent handoff operations. The manual copied-link/code fallback remains in `/api/auth`.
 
 `AUTH_HANDOFF_SECRET` derives separate encryption and RPC keys. The database holds only the RPC credential hash. Changing that secret requires updating the database hash and deployed environment together. The PKCE storage adapter depends on the pinned Supabase SDK's verifier-storage behaviour; run the handoff tests after SDK upgrades.
@@ -96,6 +130,8 @@ The email may open in Gmail's browser while the user started in an installed PWA
 | Missing or late streamed output | Turn route → OpenRouter SSE → SQL checkpoint/finish status/version checks → client refresh. |
 | Cost pending or budget rejection | `pc_usage` reservation → turn usage/provider ID → reconcile route → UTC budget checks in SQL. |
 | Mobile login or expired link | Login polling → auth routes → handoff RPC/key hash/cookies → Supabase Auth logs and callback allowlist. |
+| Google provider or client configuration | Existing Google Auth Platform project → matching Supabase Google provider. Google redirects to Supabase `/auth/v1/callback`; Supabase redirects to the app `/auth/callback`. Credentials stay in Supabase. |
+| Approval succeeds but the app stays logged out | Stable `loginReady`/shared `claimRef` → one-time claim result → app state refresh. Check the same-window auth regression before changing database expiry or weakening origin checks. |
 | Email rate limit | Supabase Auth logs distinguish email quota from per-user cooldown. The current app shows a generic wait message for HTTP 429; it does not know the exact reset time. |
 | Recovery screen/configuration | Health route and `lib/server.ts` errors → actual Supabase availability. Health's `configured` flag does not prove integrations work. |
 
@@ -106,7 +142,7 @@ Run from the repository root. Setup and full command instructions are in the REA
 | Check | Purpose and boundary |
 | --- | --- |
 | `npm test` | Pure accounting/SSE/validation helpers, handoff crypto and pinned-SDK PKCE behaviour. No live calls. |
-| `npm run test:auth` | Actual Next auth routes against a local Supabase fixture, independent email/PWA cookies, real Chrome desktop/mobile-sized approval forms and browser-generated Origin, rejection of null/foreign origins, claim proof, replay, logout and expiry. Requires Google Chrome; starts port 3001 and uses `.next-handoff-test/`; sends no emails. |
+| `npm run test:auth` | Actual Next auth routes against a local Supabase fixture, independent email/PWA cookies, real Chrome desktop/mobile-sized approval forms, Google popup and popup-blocked same-window PKCE flows, browser-generated Origin, null/foreign-origin and non-owner rejection, claim proof, replay, logout and expiry. Requires Google Chrome; starts port 3001 and uses `.next-handoff-test/`; sends no emails or Google requests. |
 | `npm run typecheck` / `npm run build` | Type and production-build checks. Run sequentially with the auth harness, which temporarily adjusts generated Next type paths and restores them. |
 | `npm run test:browser` | Desktop and iPhone-sized Chrome UI tests; requires a separately running app on port 3000. Authenticated data/streams are mocked; unauthenticated API guards are real. Not physical-iPhone validation. |
 | `tests/database.sql`, `tests/auth-handoff.sql` | SQL integration checks in rolled-back transactions using privileged access. Use a disposable database; the first inserts a fixed owner fixture, the second temporarily replaces the handoff credential hash. |

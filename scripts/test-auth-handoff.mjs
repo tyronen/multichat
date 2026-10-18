@@ -10,21 +10,28 @@ import {chromium,devices} from '@playwright/test';
 import {handoffCredential,HANDOFF_COOKIE} from '../lib/auth-handoff-crypto.ts';
 
 const secret=randomBytes(32).toString('base64url');const credential=handoffCredential(secret);
-const attempts=new Map();const codes=new Map();const tokens=new Set();let email;
+const attempts=new Map();const codes=new Map();const tokens=new Map();let email;let emailsSent=0;
 const user={id:randomUUID(),email:'owner@example.com',aud:'authenticated',role:'authenticated',email_confirmed_at:new Date().toISOString(),app_metadata:{provider:'email',providers:['email']},user_metadata:{},created_at:new Date().toISOString()};
 const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(data));};
 const fixture=http.createServer(async(req,res)=>{try{
  const url=new URL(req.url,'http://127.0.0.1');let raw='';for await(const chunk of req)raw+=chunk;const body=raw?JSON.parse(raw):{};
  if(url.pathname==='/auth/v1/otp'){
-  assert.equal(body.email,user.email);email={redirect:url.searchParams.get('redirect_to'),challenge:body.code_challenge};return json(res,200,{});
+  assert.equal(body.email,user.email);emailsSent++;email={redirect:url.searchParams.get('redirect_to'),challenge:body.code_challenge};return json(res,200,{});
+ }
+ if(url.pathname==='/auth/v1/authorize'){
+  assert.equal(url.searchParams.get('provider'),'google');assert.equal(url.searchParams.get('skip_http_redirect'),null);
+  const code=randomUUID();codes.set(code,{challenge:url.searchParams.get('code_challenge')});
+  const callback=new URL(url.searchParams.get('redirect_to'));callback.searchParams.set('code',code);
+  res.writeHead(303,{Location:callback.toString()});return res.end();
  }
  if(url.pathname==='/auth/v1/token'){
   const code=codes.get(body.auth_code);if(!code)return json(res,400,{msg:'Invalid code'});
   assert.equal(createHash('sha256').update(body.code_verifier).digest('base64url'),code.challenge);codes.delete(body.auth_code);
-  const jwt=[{alg:'HS256',typ:'JWT'},{sub:user.id,email:user.email,role:'authenticated',aud:'authenticated',exp:Math.floor(Date.now()/1000)+3600},'fixture-signature'].map((x,i)=>i<2?Buffer.from(JSON.stringify(x)).toString('base64url'):Buffer.from(x).toString('base64url')).join('.');tokens.add(jwt);
-  return json(res,200,{access_token:jwt,refresh_token:'fixture-refresh',expires_in:3600,token_type:'bearer',user});
+  const signedInUser=code.user??user;
+  const jwt=[{alg:'HS256',typ:'JWT'},{sub:signedInUser.id,email:signedInUser.email,role:'authenticated',aud:'authenticated',exp:Math.floor(Date.now()/1000)+3600},'fixture-signature'].map((x,i)=>i<2?Buffer.from(JSON.stringify(x)).toString('base64url'):Buffer.from(x).toString('base64url')).join('.');tokens.set(jwt,signedInUser);
+  return json(res,200,{access_token:jwt,refresh_token:'fixture-refresh',expires_in:3600,token_type:'bearer',user:signedInUser});
  }
- if(url.pathname==='/auth/v1/user')return tokens.has(req.headers.authorization?.slice(7))?json(res,200,user):json(res,401,{msg:'Not signed in'});
+ if(url.pathname==='/auth/v1/user')return tokens.has(req.headers.authorization?.slice(7))?json(res,200,tokens.get(req.headers.authorization?.slice(7))):json(res,401,{msg:'Not signed in'});
  if(url.pathname==='/auth/v1/logout'){res.writeHead(204);return res.end();}
  if(url.pathname==='/rest/v1/rpc/pc_command'){
   if(!tokens.has(req.headers.authorization?.slice(7)))return json(res,403,{code:'42501',message:'Owner required'});
@@ -102,7 +109,37 @@ try{
   assert.equal((await pwa('/api/data')).status,200);
   await pwa('/api/auth',{action:'logout'});await context.close();
  }
- console.log('Actual auth routes and browser forms verified: independent email/PWA contexts, encrypted PKCE, requesting-browser proof, explicit approval, browser-generated Origin, HttpOnly session delivery, replay, logout, and expiry.');
+ // Exercise the real Google button, popup, PKCE redirect, approval form and
+ // requesting app polling without sending email or contacting Google.
+ for(const device of [undefined,devices['iPhone 13']]){
+  const before=emailsSent;const context=await browser.newContext(device?{...device}:{});const page=await context.newPage();
+  await page.goto(app);await page.getByRole('button',{name:'Continue with Google',exact:true}).waitFor();
+  const [popup]=await Promise.all([context.waitForEvent('page'),page.getByRole('button',{name:'Continue with Google',exact:true}).click()]);
+  await popup.waitForURL('**/auth/approve');
+  assert.equal(await popup.evaluate(()=>window.opener),null,'The provider window must not retain an opener');
+  const pending=await context.request.post(app+'/api/auth/handoff',{headers:{Origin:app},data:{}});
+  assert.deepEqual(await pending.json(),{status:'pending',method:'google'});
+  await popup.getByRole('button',{name:'Approve sign-in',exact:true}).click();await popup.waitForURL('**/auth/complete');
+  await page.bringToFront();await page.getByRole('heading',{name:/Where shall we/}).waitFor();
+  assert.equal((await context.request.get(app+'/api/data')).status(),200);assert.equal(emailsSent,before,'Google sign-in must not send email');
+  await context.request.post(app+'/api/auth',{headers:{Origin:app},data:{action:'logout'}});await context.close();
+ }
+ // Browsers that block popups continue in the original window instead.
+ const sameWindow=await browser.newContext({...devices['iPhone 13']});const samePage=await sameWindow.newPage();const beforeFallback=emailsSent;
+ await samePage.addInitScript(()=>{window.open=()=>null;});await samePage.goto(app);
+ await samePage.getByRole('button',{name:'Continue with Google',exact:true}).click();await samePage.waitForURL('**/auth/approve');
+ await samePage.getByRole('button',{name:'Approve sign-in',exact:true}).click();await samePage.waitForURL('**/auth/complete');
+ await samePage.getByRole('link',{name:'Open MultiChat',exact:true}).click();await samePage.getByRole('heading',{name:/Where shall we/}).waitFor();
+ assert.equal((await sameWindow.request.get(app+'/api/data')).status(),200);assert.equal(emailsSent,beforeFallback);
+ await sameWindow.request.post(app+'/api/auth',{headers:{Origin:app},data:{action:'logout'}});await sameWindow.close();
+ // A different Google account must never be handed a session for this app.
+ const nonOwner=await(await pwa('/api/auth',{action:'google'})).json();const authorize=new URL(nonOwner.url);const wrongCallback=new URL(authorize.searchParams.get('redirect_to'));const wrongCode=randomUUID();
+ codes.set(wrongCode,{challenge:authorize.searchParams.get('code_challenge'),user:{...user,id:randomUUID(),email:'intruder@example.com'}});wrongCallback.searchParams.set('code',wrongCode);
+ const staged=await fetch(wrongCallback,{redirect:'manual'});const wrongCookies=staged.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ');
+ const denied=await fetch(app+'/auth/callback',{method:'POST',headers:{Origin:app,Cookie:wrongCookies},redirect:'manual'});
+ assert.equal(new URL(denied.headers.get('location')).searchParams.get('failed'),'1');assert.equal((await pwa('/api/data')).status,401);
+ await pwa('/api/auth',{action:'cancel_signin'});assert.equal((await(await pwa('/api/auth/handoff',{})).json()).status,'idle');
+ console.log('Email and Google auth routes/browser forms verified: independent contexts, PKCE, original-device proof, approval, Origin guards, non-owner denial, no-email Google login, replay, logout and expiry.');
 }catch(e){console.error(e);console.error(logs.slice(-5000));process.exitCode=1;}finally{await browser?.close();child.kill('SIGTERM');await once(child,'exit');await new Promise(r=>fixture.close(r));
  const config=JSON.parse(await fs.readFile('tsconfig.json','utf8'));config.include=config.include.filter(p=>!p.startsWith('.next-handoff-test/'));await fs.writeFile('tsconfig.json',JSON.stringify(config,null,2)+'\n');
  const nextEnv=await fs.readFile('next-env.d.ts','utf8');await fs.writeFile('next-env.d.ts',nextEnv.replaceAll('.next-handoff-test/','.next/'));}
