@@ -1,0 +1,128 @@
+# MultiChat codebase guide
+
+MultiChat is a private, single-owner chat PWA built with Next.js App Router, React, TypeScript, Supabase Auth/Postgres, and OpenRouter. Vercel runs the frontend and Node.js API routes. All model calls go through OpenRouter; its key stays on the server. There is no shared memory, model tool execution, or offline chat storage.
+
+Use [README.md](README.md) for environment setup, provisioning, deployment, and app usage. This file explains where behaviour lives and how to investigate or change it. Read `package.json` and the lockfile for installed versions.
+
+## Start here
+
+1. Read `lib/types.ts` for the state returned to the client and `lib/validation.ts` for accepted requests and backups.
+2. Follow `app/page.tsx` into `components/chat-app.tsx`. The latter contains the main UI, login, prompt editor, and settings as local components.
+3. Trace UI requests into `app/api/`, then through `lib/server.ts` to Supabase RPCs.
+4. Read the migrations in timestamp order. Most transactional application behaviour is SQL, not TypeScript.
+5. For generation behaviour, read `app/api/turn/route.ts`, `lib/openrouter.ts`, and the `turn_begin`, `checkpoint`, and `finish` branches of `pc_command` together.
+
+## File map
+
+| Area | Entry points and responsibility |
+| --- | --- |
+| App shell | `app/page.tsx`, `app/layout.tsx`, `app/globals.css`: client entry, metadata, viewport and responsive styling. |
+| UI and client state | `components/chat-app.tsx`: conversation selection, SSE consumption, drafts, foreground refresh, login polling, prompt revisions, import/export and settings. |
+| Response rendering | `components/markdown.tsx`: GFM, raw HTML omitted, remote images replaced with text, external links isolated. |
+| API foundations | `lib/server.ts`: Supabase cookie adapter, `owner()`, `command()`, origin checks, bounded JSON reads, safe errors and no-store responses. |
+| Data API | `app/api/data/route.ts`: state/export GET; validated mutations and backup import POST. |
+| Generation API | `app/api/turn/route.ts`: authenticated streaming request, preflight, checkpoints, cancellation, timeout and final persistence. |
+| OpenRouter integration | `lib/openrouter.ts`: model metadata cache, pricing/context preflight and generation-cost lookup. |
+| Accounting and streaming helpers | `lib/core.ts`: decimal costs, display rounding, conservative input estimate and SSE parsing. |
+| Model configuration | `lib/models.ts`: curated allowlist, default, input-price labels, context and output limits. Shared with UI and server validation. |
+| Authentication | `app/api/auth/route.ts`, `app/api/auth/handoff/route.ts`, `app/auth/`: request email, approve in email browser, claim in original app, manual fallback and logout. |
+| Auth handoff implementation | `lib/auth-handoff.ts`, `lib/auth-handoff-client.ts`, `lib/auth-handoff-crypto.ts`: RPC orchestration, in-memory PKCE storage, encryption and requesting-device proof. |
+| Cost recovery | `app/api/reconcile/route.ts`: reconcile up to five finished, non-imported generations with unknown charges per call. |
+| Health/recovery | `app/api/health/route.ts`: basic configuration presence and dashboard URL; not a database, email or OpenRouter connectivity test. |
+| PWA | `app/manifest.ts`, `public/sw.js`, `public/offline.html`, icons: install metadata and limited offline fallback. |
+| Deployment/security | `next.config.ts`, `vercel.json`, `.env.example`, `scripts/configure-vercel.mjs`: headers, runtime settings and allowlisted production variables. |
+
+## Database: read beyond the first migration
+
+The `pc_` prefix and the first migration's `commonplace` filename are historical. The app is named MultiChat. Keep applied migration names/versions intact.
+
+| Migration | What it contributes |
+| --- | --- |
+| `20261017230040_commonplace.sql` | Tables, indexes, RLS, owner configuration and original command implementation. |
+| `20261017230718_permissions_and_selection.sql` | Replaces `pc_command`, adjusts permissions and selected-conversation behaviour. This is the latest application-command body. |
+| `20261017232310_isolate_private_rpc.sql` | Moves privileged command/owner functions to `pc_private`; leaves public SECURITY INVOKER wrappers. |
+| `20261018010258_auth_handoff.sql` | Private encrypted sign-in attempts and credential-hash configuration; separate server-credential-gated RPC. |
+
+Application records live in `public.pc_prompts`, `pc_prompt_revisions`, `pc_conversations`, `pc_messages`, `pc_generations`, and `pc_usage`. `public.pc_config` holds the owner email. The handoff tables are `pc_private.pc_auth_config` and `pc_private.pc_auth_attempts`.
+
+The application calls `public.pc_command(action, payload)`, which delegates to `pc_private.pc_command`. That implementation checks ownership and locks the single config row to serialise short mutations, budget checks and prompt revisions. Authenticated table reads are owner-restricted by RLS; direct client writes are not granted. Handoff RPC access is separate: the anonymous role can execute it only with a server-derived credential whose hash matches private configuration. This does not grant access to chat commands or tables.
+
+`state` includes all prompts, revisions, conversation summaries, generations and usage, but messages only for the requested conversation. `export` includes all messages. Initial state access seeds three default prompts if the owner has none. SQL returns monetary values as strings to preserve precision.
+
+Make database changes in new migrations. Check function grants, RLS and the public/private wrapper boundary after changes; changing only the TypeScript validation does not change SQL behaviour. Keep local migration history aligned with the deployed database.
+
+## Trace a chat turn
+
+1. `ChatApp.send()` creates a conversation if necessary, then posts its ID, expected version, model, request UUID and optional new user text to `/api/turn`.
+2. The route checks origin, owner, input and model allowlist. SQL `turn_begin` deduplicates the request, checks versions, one-active-generation and budgets, saves the user/assistant placeholder, and reserves spending.
+3. SQL loads the conversation's current prompt revision and retained history. Only completed assistant turns enter future model context. The generation records its prompt revision and selected model.
+4. OpenRouter preflight checks current metadata (cached for 15 minutes), conservative UTF-8 input size, context capacity and maximum configured output cost. A rejected preflight finishes the placeholder as failed with zero model cost.
+5. The server calls OpenRouter with the selected model, provider price ceilings and data-collection restrictions. Provider fallback within that model is allowed; fallback to another model is not.
+6. The route emits SSE `start`, `delta`, `done` or `error` events, saves the provider generation ID early, and checkpoints partial output about every 1.2 seconds while chunks arrive.
+7. Final persistence precedes `done`. A 275-second abort leaves time within the route's 300-second limit. Disconnects and Stop abort the request; a database lease lets later commands recover abandoned generations.
+
+There are no durable background jobs or WebSockets. Reopening refreshes saved state; it must not automatically repeat a paid request.
+
+## Trace mobile sign-in
+
+The email may open in Gmail's browser while the user started in an installed PWA. Those browsers need not share cookies.
+
+- `/api/auth` prepares PKCE storage, encrypts it into a ten-minute database attempt, sends the email and sets a separate random proof in the requesting app's HttpOnly cookie.
+- GET `/auth/callback?attempt=…&code=…` stages an encrypted approval cookie in the email browser, then redirects to `/auth/approve`. GET alone must never approve the original app; email scanners may visit links.
+- The user posts **Approve sign-in**. The server exchanges the code using the saved verifier, verifies the owner and stores the encrypted session. The email browser receives no chat session.
+- The credential-free approval page uses `Referrer-Policy: same-origin` so native form submissions retain their `Origin` header. Callback URLs keep `no-referrer`. Do not set `no-referrer` on the approval form page or relax the origin check to accept `null`.
+- The original app polls `/api/auth/handoff` and checks on foregrounding. Only its proof can claim the session, once. The server sets normal HttpOnly session cookies there.
+- Expiry, cancellation and claim remove attempts; expired rows are also cleaned on subsequent handoff operations. The manual copied-link/code fallback remains in `/api/auth`.
+
+`AUTH_HANDOFF_SECRET` derives separate encryption and RPC keys. The database holds only the RPC credential hash. Changing that secret requires updating the database hash and deployed environment together. The PKCE storage adapter depends on the pinned Supabase SDK's verifier-storage behaviour; run the handoff tests after SDK upgrades.
+
+## Behaviour to preserve
+
+- **Live prompts:** saving creates an immutable revision; the next turn in every linked conversation uses it. In-flight turns retain their captured revision. A starter message is prefilled once, not injected repeatedly. Restoring a revision means loading it and saving a new version.
+- **Switching models:** the choice applies to the next turn; historical model attribution remains. Configured labels/order are a price snapshot, whereas preflight uses fetched metadata. Preserve OpenRouter's leading `~` on family aliases.
+- **Rewind:** retain the selected message and remove later content, invalidate active output and reject late writes. Keep generation/usage records and lifetime spending. Rewind does not restore an old prompt.
+- **Costs:** OpenRouter's reported charge is authoritative. Unknown cost is `null`/pending, not zero. Use `decimal.js` and Postgres numeric values. Pending costs reserve budget; imported historical costs count too.
+- **Concurrency:** expected versions reject stale edits; request IDs deduplicate starts. Do not replace these with client-only checks.
+- **Privacy:** authenticate the owner server-side and in SQL. No service-role key is needed by the running app. Keep secrets out of public variables, client bundles, logs and errors. Keep mutation origin checks and private/no-store responses.
+- **PWA:** the service worker caches only icons and the offline page. API/auth responses and personalised HTML are never cached. Chats/drafts are not persisted in browser storage; font size is. A selected chat is remembered in the URL.
+
+## Where to investigate
+
+| Symptom/change | Follow this path |
+| --- | --- |
+| Layout, composer, navigation or settings | Local components in `components/chat-app.tsx` → `app/globals.css`. |
+| Add/reorder a model | `lib/models.ts` → validation/preflight → selector and model fixtures in tests. Check IDs/prices against OpenRouter before changing the snapshot. |
+| Prompt edit not affecting a turn | `PromptLibrary` save/version → data route → SQL `prompt_save` and `turn_begin` → recorded revision. |
+| Missing or late streamed output | Turn route → OpenRouter SSE → SQL checkpoint/finish status/version checks → client refresh. |
+| Cost pending or budget rejection | `pc_usage` reservation → turn usage/provider ID → reconcile route → UTC budget checks in SQL. |
+| Mobile login or expired link | Login polling → auth routes → handoff RPC/key hash/cookies → Supabase Auth logs and callback allowlist. |
+| Email rate limit | Supabase Auth logs distinguish email quota from per-user cooldown. The current app shows a generic wait message for HTTP 429; it does not know the exact reset time. |
+| Recovery screen/configuration | Health route and `lib/server.ts` errors → actual Supabase availability. Health's `configured` flag does not prove integrations work. |
+
+## Validation and tools
+
+Run from the repository root. Setup and full command instructions are in the README.
+
+| Check | Purpose and boundary |
+| --- | --- |
+| `npm test` | Pure accounting/SSE/validation helpers, handoff crypto and pinned-SDK PKCE behaviour. No live calls. |
+| `npm run test:auth` | Actual Next auth routes against a local Supabase fixture, independent email/PWA cookies, real Chrome desktop/mobile-sized approval forms and browser-generated Origin, rejection of null/foreign origins, claim proof, replay, logout and expiry. Requires Google Chrome; starts port 3001 and uses `.next-handoff-test/`; sends no emails. |
+| `npm run typecheck` / `npm run build` | Type and production-build checks. Run sequentially with the auth harness, which temporarily adjusts generated Next type paths and restores them. |
+| `npm run test:browser` | Desktop and iPhone-sized Chrome UI tests; requires a separately running app on port 3000. Authenticated data/streams are mocked; unauthenticated API guards are real. Not physical-iPhone validation. |
+| `tests/database.sql`, `tests/auth-handoff.sql` | SQL integration checks in rolled-back transactions using privileged access. Use a disposable database; the first inserts a fixed owner fixture, the second temporarily replaces the handoff credential hash. |
+| `node scripts/check-deployment.mjs [URL]` | Public route/config-presence and unauthenticated/origin rejection checks; no owner emails or paid calls. Not a complete integration health check. |
+| `node scripts/smoke-openrouter.mjs` | Optional live, paid request to a hardcoded smoke-test model outside the chat allowlist and accounting ledger. |
+
+Do not send automatic test sign-in emails to the owner. Use the fixtures for auth development; the built-in email quota is very small. A full real-owner login → database → model acceptance check and actual iPhone behaviour require separate validation.
+
+Other helpers: `scripts/configure-vercel.mjs` uploads allowlisted production environment variables through stdin; `scripts/handoff-config-sql.mjs` prints only the derived credential-hash SQL; `scripts/generate-icons.mjs` regenerates raster icons from the SVG. Never commit `.env.local`, `.vercel/`, generated builds or test artifacts.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

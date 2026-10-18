@@ -1,0 +1,103 @@
+import {test,expect,type Page} from '@playwright/test';
+import {randomUUID} from 'node:crypto';
+const now='2026-10-17T12:00:00.000Z';
+function fixture(){
+ const prompts=['Everyday','Thinking partner','Writing desk'].map((title,i)=>({id:randomUUID(),title,instructions:['Be a thoughtful, clear, and useful conversational partner. Answer directly.','Help me think carefully. Explore assumptions and tradeoffs.','Help me write and edit. Preserve my voice and use plain language.'][i],starter:'',version:1,archived:false,created_at:now,updated_at:now}));
+ return {prompts,revisions:prompts.map(p=>({...p,id:randomUUID(),prompt_id:p.id})),conversations:[] as any[],messages:[] as any[],generations:[] as any[],usage:[] as any[]};
+}
+async function setup(page:Page){
+ const state=fixture();
+ await page.route('**/api/health',r=>r.fulfill({json:{configured:true,dashboard:'https://supabase.com/dashboard/project/test'}}));
+ await page.route('**/api/reconcile',r=>r.fulfill({json:{reconciled:0}}));
+ await page.route('**/api/data**',async route=>{
+  if(route.request().method()==='GET'){await route.fulfill({json:state});return;}
+  const body=route.request().postDataJSON();
+  if(body.action==='prompt_save'){
+   let p=state.prompts.find(p=>p.id===body.id);
+   if(p){Object.assign(p,body,{version:p.version+1});}else{p={...body,id:randomUUID(),version:1,archived:false,created_at:now,updated_at:now};state.prompts.push(p!);}
+   state.revisions.unshift({...p!,id:randomUUID(),prompt_id:p!.id});await route.fulfill({json:p});return;
+  }
+  if(body.action==='conversation_create'){const c={id:randomUUID(),title:'New conversation',version:1,prompt_id:body.prompt_id,model:body.model,created_at:now,updated_at:now};state.conversations.push(c);await route.fulfill({json:c});return;}
+  if(body.action==='conversation_update'){const c=state.conversations.find(c=>c.id===body.conversation_id);Object.assign(c,body,{version:c.version+1});await route.fulfill({json:c});return;}
+  if(body.action==='rewind'){const msg=state.messages.find(m=>m.id===body.message_id);state.messages=state.messages.filter(m=>m.seq<=msg.seq);state.conversations[0].version++;await route.fulfill({json:{ok:true}});return;}
+  await route.fulfill({json:{ok:true}});
+ });
+ await page.route('**/api/turn',async route=>{
+  const body=route.request().postDataJSON();const c=state.conversations.find(c=>c.id===body.conversation_id);c.title=body.content??'A fresh answer';c.version++;
+  const gid=randomUUID();const rev=state.revisions.find(r=>r.prompt_id===c.prompt_id)!;
+  state.messages.push({id:randomUUID(),conversation_id:c.id,seq:1,role:'user',content:body.content??'Question',generation_id:null,created_at:now},{id:randomUUID(),conversation_id:c.id,seq:2,role:'assistant',content:'A thoughtful **answer** for your notebook.',generation_id:gid,created_at:now});
+  state.generations.push({id:gid,conversation_id:c.id,model:body.model,prompt_revision_id:rev.id,status:'completed',created_at:now});state.usage.push({generation_id:gid,cost:'0.0038',reserved:'0.5',created_at:now,tokens:null});
+  await route.fulfill({contentType:'text/event-stream',body:[{type:'start',generation_id:gid,version:c.version},{type:'delta',text:'A thoughtful **answer** for your notebook.'},{type:'done',cost:'0.0038'}].map(x=>'data: '+JSON.stringify(x)+'\n\n').join('')});
+ });
+ return state;
+}
+async function nav(page:Page,name:RegExp){if(await page.getByRole('button',{name:'Open navigation',exact:true}).isVisible())await page.getByRole('button',{name:'Open navigation',exact:true}).click();await page.getByRole('button',{name}).click();}
+
+test('private login, recovery, and responsive layout',async({page},info)=>{
+ await page.route('**/api/data**',r=>r.fulfill({status:401,json:{error:'Please sign in.'}}));
+ await page.goto('/');await expect(page.getByRole('heading',{name:'Welcome to MultiChat.'})).toBeVisible();
+ await expect(page.getByLabel('Email address')).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await page.screenshot({path:`test-results/${info.project.name}-login.png`,fullPage:true});
+ await page.unroute('**/api/data**');await page.route('**/api/data**',r=>r.fulfill({status:503,json:{error:'Database unavailable; it may be paused.'}}));
+ await page.reload();await expect(page.getByRole('heading',{name:'A moment to reconnect.'})).toBeVisible();await expect(page.getByRole('link',{name:/Open Supabase dashboard/})).toBeVisible();
+});
+
+test('prompt edits, model switching, conversation costs, and rewind',async({page},info)=>{
+ const state=await setup(page);const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto('/');await expect(page.getByRole('heading',{name:/Where shall we/})).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await page.screenshot({path:`test-results/${info.project.name}-home.png`,fullPage:true});
+ await page.getByLabel('Message',{exact:true}).fill('What makes a useful question?');await page.getByRole('button',{name:'Send message',exact:true}).click();
+ await expect(page.getByText('This turn $0.0038',{exact:true})).toBeVisible();await expect(page.getByText('Conversation so far $0.0038',{exact:true})).toBeVisible();
+ await page.getByLabel('Model',{exact:true}).selectOption('qwen/qwen3.8-max-0902');await expect(page.getByLabel('Model',{exact:true})).toHaveValue('qwen/qwen3.8-max-0902');
+ await page.getByRole('button',{name:'Edit live prompt',exact:true}).click();await expect(page.getByText('Used by 1 conversation. Saving applies to their next turns.')).toBeVisible();
+ await page.getByLabel('Instructions',{exact:false}).fill('Ask clear questions and challenge my assumptions.');await page.getByRole('button',{name:'Save prompt',exact:true}).click();await expect(page.getByText(/Prompt saved. Linked conversations/)).toBeVisible();
+ expect(state.prompts[0].version).toBe(2);
+ await page.screenshot({path:`test-results/${info.project.name}-prompts.png`,fullPage:true});
+ await nav(page,/What makes a useful question/);await expect(page.getByText(/Live prompt, version 2/)).toBeVisible();
+ await page.getByRole('button',{name:'Keep through this message',exact:true}).first().click();await page.getByRole('button',{name:'Rewind',exact:true}).click();
+ await expect(page.getByRole('button',{name:'Generate a response',exact:true})).toBeVisible();expect(state.usage.length).toBe(1);expect(state.messages.length).toBe(1);
+ await nav(page,/Settings & usage/);await expect(page.getByText('$0.0038',{exact:true})).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);expect(errors).toEqual([]);
+});
+
+test('actual API rejects unauthenticated and cross-origin calls',async({request})=>{
+ const read=await request.get('/api/data');expect(read.status()).toBe(401);
+ const write=await request.post('/api/data',{headers:{origin:'https://intruder.example'},data:{action:'conversation_create'}});expect(write.status()).toBe(403);
+ const turn=await request.post('/api/turn',{headers:{origin:'http://127.0.0.1:3000'},data:{}});expect(turn.status()).toBe(401);
+});
+
+test('email-browser approval signs the requesting PWA in after a reload',async({page,browser},info)=>{
+ const state=fixture();let requested=false,approved=false,authenticated=false;let emails=0;
+ await page.route('**/api/data**',r=>r.fulfill(authenticated?{json:state}:{status:401,json:{error:'Please sign in.'}}));
+ await page.route('**/api/health',r=>r.fulfill({json:{configured:true,dashboard:'https://supabase.com/dashboard'}}));
+ await page.route('**/api/reconcile',r=>r.fulfill({json:{reconciled:0}}));
+ await page.route('**/api/auth',r=>{const body=r.request().postDataJSON();expect(body.action).toBe('send');emails++;requested=true;return r.fulfill({json:{ok:true,handoff:true}});});
+ await page.route('**/api/auth/handoff',r=>{
+  if(approved){authenticated=true;return r.fulfill({json:{status:'ready'}});}
+  return r.fulfill({json:requested?{status:'pending',email:'owner@example.com'}:{status:'idle'}});
+ });
+ await page.goto('/');await page.getByLabel('Email address').fill('owner@example.com');await page.getByRole('button',{name:'Send sign-in email',exact:true}).click();
+ await expect(page.getByRole('heading',{name:'Check your email.',exact:true})).toBeVisible();
+ await expect(page.getByText(/It can open in Gmail’s browser/)).toBeVisible();
+ await expect(page.getByLabel('Sign-in link or code')).toHaveCount(0);
+ // iOS may reload the PWA while Gmail is open: recover the pending attempt.
+ await page.reload();await expect(page.getByRole('heading',{name:'Check your email.',exact:true})).toBeVisible();await expect(page.getByLabel('Email address')).toHaveValue('owner@example.com');expect(emails).toBe(1);
+ await page.screenshot({path:`test-results/${info.project.name}-signin-handoff.png`,fullPage:true});
+ const gmail=await browser.newContext();const emailPage=await gmail.newPage();await emailPage.route('**/auth/approve',r=>r.fulfill({contentType:'text/html',body:'<html><form action="/auth/complete"><button>Approve sign-in</button></form></html>'}));
+ await emailPage.goto('http://127.0.0.1:3000/auth/approve');await emailPage.getByRole('button',{name:'Approve sign-in',exact:true}).click();
+ await expect(emailPage.getByRole('heading',{name:'Sign-in approved.',exact:true})).toBeVisible();
+ approved=true;await page.bringToFront();await expect(page.getByRole('heading',{name:/Where shall we/})).toBeVisible({timeout:10000});
+ expect(emails).toBe(1);await gmail.close();
+});
+
+test('expired mobile sign-in asks for a fresh email',async({page})=>{
+ let requested=false;
+ await page.route('**/api/data**',r=>r.fulfill({status:401,json:{error:'Please sign in.'}}));
+ await page.route('**/api/auth',r=>{requested=true;return r.fulfill({json:{ok:true,handoff:true}});});
+ await page.route('**/api/auth/handoff',r=>r.fulfill({json:{status:requested?'expired':'idle'}}));
+ await page.goto('/');await page.getByLabel('Email address').fill('owner@example.com');await page.getByRole('button',{name:'Send sign-in email',exact:true}).click();
+ await expect(page.getByRole('alert').filter({hasText:'This sign-in request expired.'})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Use a different email or request a fresh link',exact:true})).toBeVisible();
+});
