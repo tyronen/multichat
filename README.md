@@ -217,7 +217,7 @@ Choose a prompt from the vertical list, write a message and tap Send. On Mac, **
 
 The configured list is GLM Latest, DeepSeek Pro Latest, Kimi K3, MiMo v2.6 Pro, Qwen 3.8 Max 0902, Claude Sonnet Latest, and Muse Wonder. GLM is the default. Edit [lib/models.ts](lib/models.ts) and redeploy to change the list. Input-price labels/order are a checked-in snapshot; runtime preflight checks fetched pricing and capacity.
 
-After the first completed exchange in a new chat, MultiChat makes one short title request using `~deepseek/deepseek-v4-flash-latest` through OpenRouter. This uses only bounded excerpts of that exchange, without your system prompt. Title calls use the same budget checks, appear as **Chat title** in usage details, and count in conversation totals. If unavailable, over budget or interrupted, the chat keeps **New conversation**; reopening does not retry the paid request. Existing chats are not renamed.
+After the first completed exchange in a new chat, MultiChat makes one short title request using `~deepseek/deepseek-v4-flash-latest` through OpenRouter. This uses only bounded excerpts of that exchange, without your system prompt. Title calls use the same budget checks, appear as **Chat title** in usage details, and count in conversation totals. If the title request fails or is skipped, the app uses a short excerpt of the opening message at no model cost. A later completed answer also repairs an older chat still called **New conversation**. Existing specific titles are preserved, and reopening does not retry the paid request.
 
 ### Edit prompts
 

@@ -11,6 +11,24 @@ export function cleanTitle(value:unknown){
  const title=value.replace(/<think>[\s\S]*?<\/think>/g,'').replace(/^[\s#*"'`“”]+|[\s*"'`“”.]+$/g,'').replace(/\s+/g,' ').trim();
  return title&&title.length<=120?title:undefined;
 }
+// A free excerpt keeps a rejected or skipped title request from leaving a placeholder.
+export function fallbackTitle(user:string){
+ const text=user.replace(/\s+/g,' ').trim();
+ const excerpt=Array.from(text.split(' ').slice(0,12).join(' ')).slice(0,80).join('');
+ return excerpt+(excerpt.length<text.length?'…':'');
+}
+type Command=(action:string,payload:Record<string,unknown>)=>Promise<any>;
+export async function fillMissingTitle(conversationId:string,version:number,command:Command){
+ try{
+  const state=await command('state',{conversation_id:conversationId});
+  const conversation=state.conversations.find((c:{id:string})=>c.id===conversationId);
+  // The version check also protects edits/rewinds made while the title was running.
+  if(conversation?.title!=='New conversation'||conversation.version!==version)return;
+  const first=state.messages.find((m:{role:string})=>m.role==='user');
+  const title=first&&fallbackTitle(first.content);
+  if(title)await command('conversation_update',{conversation_id:conversationId,version,title});
+ }catch{/* Optional naming must never fail an already saved answer. A later turn can recover it. */}
+}
 type Rates={prompt:string;completion:string;request:string};
 interface Dependencies {
  command:(action:string,payload:Record<string,unknown>)=>Promise<any>;

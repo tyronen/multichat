@@ -1,7 +1,7 @@
 import {owner,command,checkOrigin,readJSON,failure,AppError} from '@/lib/server';
 import {turnSchema} from '@/lib/validation';
 import {preflight,pricing} from '@/lib/openrouter';
-import {nameConversation} from '@/lib/conversation-title';
+import {fillMissingTitle,nameConversation} from '@/lib/conversation-title';
 import {readSSE,safeCharge} from '@/lib/core';
 export const runtime='nodejs';export const dynamic='force-dynamic';export const maxDuration=300;
 export async function POST(req:Request){
@@ -59,6 +59,7 @@ export async function POST(req:Request){
      command:(action,payload)=>command(db,action,payload),pricing,fetch,key:process.env.OPENROUTER_API_KEY!,
      dailyBudget:process.env.DAILY_BUDGET_USD??'5',monthlyBudget:process.env.MONTHLY_BUDGET_USD??'20',turnLimit:process.env.MAX_TURN_USD??'0.50',
     });
+    await fillMissingTitle(body.conversation_id,started.version,(action,payload)=>command(db,action,payload));
     emit({type:'done',generation_id:gid,cost});
    }catch(e){
     const message=abort.signal.aborted?'Response stopped or connection interrupted. Saved text is available when you reopen this chat.':e instanceof AppError?e.message:'The response could not finish. Please refresh before retrying.';
