@@ -31,7 +31,14 @@ export async function POST(req:Request){
     const res=await fetch('https://openrouter.ai/api/v1/chat/completions',{
      method:'POST',signal:abort.signal,headers:{Authorization:'Bearer '+process.env.OPENROUTER_API_KEY,'Content-Type':'application/json','X-OpenRouter-Title':'MultiChat'},
      body:JSON.stringify({model:body.model,messages,stream:true,stream_options:{include_usage:true},max_tokens:config.model.maxOutput,
-      provider:{allow_fallbacks:true,require_parameters:true,data_collection:'deny',max_price:{prompt:Number(config.rates.prompt)*1e6,completion:Number(config.rates.completion)*1e6}}}),
+      tools:[
+       {type:'openrouter:web_search',parameters:{max_uses:4,max_results:5,max_total_results:10,max_characters:2000}},
+       {type:'openrouter:web_fetch',parameters:{max_uses:4,max_content_tokens:8000}},
+      ],
+      // OpenRouter executes these tools. Stop conditions allow a final answer,
+      // so the cost threshold is a loop stopping rule, not a hard spending cap.
+      stop_server_tools_when:[{type:'step_count_is',step_count:4},{type:'max_cost',max_cost_in_dollars:Number(config.reserve)}],
+      provider:{allow_fallbacks:true,require_parameters:true,data_collection:body.model==='meta/muse-spark-1.3-contributor'?'allow':'deny',max_price:{prompt:Number(config.rates.prompt)*1e6,completion:Number(config.rates.completion)*1e6}}}),
     });
     if(!res.ok){
      // HTTP rejection is not a successful generation. Do not expose upstream response bodies.

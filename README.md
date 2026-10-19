@@ -215,7 +215,11 @@ The request lasts ten minutes and survives an app reload. The email browser is o
 
 Choose a prompt from the vertical list, write a message and tap Send. On Mac, **⌘ Enter** sends; **Ctrl Enter** also works. **New conversation** starts a separate chat. Select a model in the composer to change the next response; older responses keep their model attribution.
 
-The configured list is GLM Latest, DeepSeek Pro Latest, Kimi K3, MiMo v2.6 Pro, Qwen 3.8 Max 0902, Claude Sonnet Latest, and Muse Wonder. GLM is the default. Edit [lib/models.ts](lib/models.ts) and redeploy to change the list. Input-price labels/order are a checked-in snapshot; runtime preflight checks fetched pricing and capacity.
+The configured list is GLM Latest, Muse Spark 1.3 Contributor, DeepSeek Pro Latest, Kimi K3, MiMo v2.6 Pro, Gemini 3.8 Flash, Qwen 3.8 Max 0902, Claude Sonnet Latest, and Gemini 4 Argon. GLM is the default. Edit [lib/models.ts](lib/models.ts) and redeploy to change the list. Input-price labels/order are a checked-in snapshot; runtime preflight checks fetched pricing and capacity.
+
+Muse Spark 1.3 Contributor is the owner's approved exception to the provider data-collection restriction: Meta may use its prompts and outputs to improve its products. Only the exact `meta/muse-spark-1.3-contributor` model sends `provider.data_collection: 'allow'`; all other chat models and automatic title requests keep `'deny'`.
+
+Chat models can choose to search the web or read URLs using OpenRouter's [Web Search](https://openrouter.ai/docs/guides/features/server-tools/web-search) and [Web Fetch](https://openrouter.ai/docs/guides/features/server-tools/web-fetch) server tools. OpenRouter executes them with its default engine selection; no extra API keys are needed. The tool loop stops after four steps or when its reported spending reaches the per-turn estimate limit, then allows a final answer. Search results and fetched text are bounded where the engine supports those controls. Automatic title requests do not enable these tools.
 
 After the first completed exchange in a new chat, MultiChat makes one short title request using `~deepseek/deepseek-v4-flash-latest` through OpenRouter. This uses only bounded excerpts of that exchange, without your system prompt. Title calls use the same budget checks, appear as **Chat title** in usage details, and count in conversation totals. If the title request fails or is skipped, the app uses a short excerpt of the opening message at no model cost. A later completed answer also repairs an older chat still called **New conversation**. Existing specific titles are preserved, and reopening does not retry the paid request.
 
@@ -233,13 +237,13 @@ Use **Stop response** to interrupt generation. Locking the phone, closing the ap
 
 ### Costs, backups and settings
 
-Every assistant turn shows its charge and cumulative conversation cost. All amounts are USD model charges, excluding hosting and OpenRouter credit-purchase fees. Unknown charges show **Cost pending**; **Settings & usage → Refresh costs** retries lookup. Reservations can block new turns until costs resolve.
+Every assistant turn shows its charge and cumulative conversation cost. All amounts are USD charges reported by OpenRouter, including web tools, excluding hosting and OpenRouter credit-purchase fees. Unknown charges show **Cost pending**; **Settings & usage → Refresh costs** retries lookup. Reservations can block new turns until costs resolve.
 
-Budgets use UTC days/months. Defaults are $0.50 per turn, $5/day and $20/month; adjust the environment values and redeploy. Database ceilings are $50/day, $500/month and 12 generation starts/minute. Long conversations or expensive models may be rejected before generation because the maximum estimated response would exceed the per-turn limit. History is not silently truncated.
+Budgets use UTC days/months. Defaults are $0.50 estimated per turn, $5/day and $20/month; adjust the environment values and redeploy. Database ceilings are $50/day, $500/month and 12 generation starts/minute. Long conversations or expensive models may be rejected before generation because the maximum estimated response would exceed the per-turn limit. Web tool fees, repeated model steps, and retrieved content can exceed that initial estimate and its reservation. OpenRouter checks the tool-loop spending threshold between steps and may execute pending tools and generate a final answer afterward; it is not a hard dollar ceiling. Actual reported charges still count toward subsequent budget checks. History is not silently truncated.
 
 In **Settings & usage**, change text size, inspect usage, export a JSON backup or import one. Imports create independent copies; they do not replace existing records, and imported historical costs count toward usage/budgets. The conversation header's download button exports that chat as Markdown. Use **Sign out** to end the app session.
 
-Chats are private authenticated storage, not end-to-end encrypted: the app server, OpenRouter and selected model provider process plaintext. Chat content is not saved in browser storage or the service-worker cache. Offline mode shows a recovery page; it does not support chatting. Exported backups contain private content, so store them accordingly.
+Chats are private authenticated storage, not end-to-end encrypted: the app server, OpenRouter and selected model provider process plaintext. When a model uses web tools, search queries and requested URLs are also processed by the selected tool backend under its own data policies; the model-provider data-collection restriction does not extend to those backends. Chat content is not saved in browser storage or the service-worker cache. Offline mode shows a recovery page; it does not support chatting. Exported backups contain private content, so store them accordingly.
 
 ## Troubleshooting
 
