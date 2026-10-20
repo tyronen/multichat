@@ -29,6 +29,8 @@ If `.env.local` is missing, obtain the existing values securely and use `.env.ex
 
 As of **18 October 2026**, Google sign-in and the email fallback are deployed, and the owner has confirmed that their Google account is already on the app's test-user list. Mobile email sign-in has been confirmed by the owner. Automated Google popup/same-window flows and the live provider redirect have been checked; a completed real Google login still needs owner confirmation. Future sessions should preserve this distinction rather than repeat initial provisioning.
 
+OpenRouter requests identify the app as **MultiChat** using `X-OpenRouter-Title` and the production URL in `HTTP-Referer`, including local requests. `X-OpenRouter-App-Visibility: hidden` requests private attribution when OpenRouter first registers the app, keeping usage identifiable in your analytics without a public app listing. This header does not change an existing app’s visibility.
+
 ## 1. Install the development environment
 
 You need Node.js **24.x**, npm, a Supabase project, and an OpenRouter API key with available credit. Deployment additionally needs a Vercel account and CLI.
@@ -215,7 +217,9 @@ The request lasts ten minutes and survives an app reload. The email browser is o
 
 Choose a prompt from the vertical list, write a message and tap Send. On Mac, **⌘ Enter** sends; **Ctrl Enter** also works. **New conversation** starts a separate chat. Select a model in the composer to change the next response; older responses keep their model attribution.
 
-The configured list is GLM Latest, Muse Spark 1.3 Contributor, DeepSeek Pro Latest, Kimi K3, MiMo v2.6 Pro, Gemini 3.8 Flash, Qwen 3.8 Max 0902, Claude Sonnet Latest, and Gemini 4 Argon. GLM is the default. Edit [lib/models.ts](lib/models.ts) and redeploy to change the list. Input-price labels/order are a checked-in snapshot; runtime preflight checks fetched pricing and capacity.
+The configured list includes GLM Latest, GLM Flash Latest, Muse Spark 1.3 Contributor, DeepSeek Pro Latest, DeepSeek Flash Latest, Kimi K3, MiMo v2.6 Pro, MiMo v2.6 Flash, Gemini 3.8 Flash, Qwen 3.8 Max 0902, Qwen 3.8 Flash, Claude Sonnet Latest, and Gemini 4 Argon. New chats default to the cheapest model by the picker's blended estimate (currently GLM Flash Latest). Edit [lib/models.ts](lib/models.ts) and redeploy to change the list.
+
+The picker is sorted by estimated USD per million **total input + output tokens**, using a **3.48:1 input/output token ratio** and **53.9% input cache hit rate**. The estimate is `(3.48 × (0.461 × input price + 0.539 × cached input price) + output price) / 4.48`. All three rates are a checked-in snapshot from OpenRouter's [model catalogue](https://openrouter.ai/api/v1/models), checked **20 October 2026**, so picker prices require no runtime fetch. These use base advertised rates and exclude tool/cache-write fees; actual prices and cache hits vary by provider, context and time. Runtime preflight still checks live pricing and capacity, and reported charges remain authoritative.
 
 Muse Spark 1.3 Contributor is the owner's approved exception to the provider data-collection restriction: Meta may use its prompts and outputs to improve its products. Only the exact `meta/muse-spark-1.3-contributor` model sends `provider.data_collection: 'allow'`; all other chat models and automatic title requests keep `'deny'`.
 

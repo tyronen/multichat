@@ -55,7 +55,7 @@ The app reads its database target from environment variables, not `supabase/conf
 | Generation API | `app/api/turn/route.ts`: authenticated streaming request, preflight, checkpoints, cancellation, timeout and final persistence. |
 | OpenRouter integration | `lib/openrouter.ts`: model metadata cache, pricing/context preflight and generation-cost lookup. |
 | Accounting and streaming helpers | `lib/core.ts`: decimal costs, display rounding, conservative input estimate and SSE parsing. |
-| Model configuration | `lib/models.ts`: curated allowlist, default, input-price labels, context and output limits. Shared with UI and server validation. |
+| Model configuration | `lib/models.ts`: curated allowlist, default, blended token-price estimates, context and output limits. Shared with UI and server validation. |
 | Automatic chat titles | `lib/conversation-title.ts`: one bounded first-exchange title request using `~deepseek/deepseek-v4-flash-latest`, awaited after answer persistence; separate generation/usage entry and no chat message. A free opening-message excerpt replaces missing titles after completed turns, guarded by the turn version. |
 | Authentication | `app/api/auth/route.ts`, `app/api/auth/handoff/route.ts`, `app/auth/`: start Google/email sign-in, approve in the provider/email browser, claim in the original app, cancel, manual fallback and logout. |
 | Auth handoff implementation | `lib/auth-handoff.ts`, `lib/auth-handoff-client.ts`, `lib/auth-handoff-crypto.ts`: RPC orchestration, in-memory PKCE storage, encryption and requesting-device proof. |
@@ -115,7 +115,7 @@ Google authentication or an email link may open in another browser while the use
 ## Behaviour to preserve
 
 - **Live prompts:** saving creates an immutable revision; the next turn in every linked conversation uses it. In-flight turns retain their captured revision. A starter message is prefilled once, not injected repeatedly. Restoring a revision means loading it and saving a new version.
-- **Switching models:** the choice applies to the next turn; historical model attribution remains. Configured labels/order are a price snapshot, whereas preflight uses fetched metadata. Preserve OpenRouter's leading `~` on family aliases.
+- **Switching models:** the choice applies to the next turn; historical model attribution remains. Picker labels/order use checked-in input, cached-input and output prices weighted by a 3.48:1 input/output token ratio and 53.9% input cache hit rate, per million total tokens. New chats default to the cheapest model in that order. Preflight uses fetched metadata. Preserve OpenRouter's leading `~` on family aliases.
 - **Rewind:** retain the selected message and remove later content, invalidate active output and reject late writes. Keep generation/usage records and lifetime spending. Rewind does not restore an old prompt.
 - **Costs:** OpenRouter's reported charge is authoritative. Unknown cost is `null`/pending, not zero. Use `decimal.js` and Postgres numeric values. Pending costs reserve budget; imported historical costs count too.
 - **Concurrency:** expected versions reject stale edits; request IDs deduplicate starts. Do not replace these with client-only checks.

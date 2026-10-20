@@ -29,7 +29,7 @@ export async function POST(req:Request){
     emit({type:'start',generation_id:gid,version:started.version});
     called=true;
     const res=await fetch('https://openrouter.ai/api/v1/chat/completions',{
-     method:'POST',signal:abort.signal,headers:{Authorization:'Bearer '+process.env.OPENROUTER_API_KEY,'Content-Type':'application/json','X-OpenRouter-Title':'MultiChat'},
+     method:'POST',signal:abort.signal,headers:{Authorization:'Bearer '+process.env.OPENROUTER_API_KEY,'Content-Type':'application/json','X-OpenRouter-Title':'MultiChat','HTTP-Referer':'https://multichat-topaz.vercel.app','X-OpenRouter-App-Visibility':'hidden'},
      body:JSON.stringify({model:body.model,messages,stream:true,stream_options:{include_usage:true},max_tokens:config.model.maxOutput,
       tools:[
        {type:'openrouter:web_search',parameters:{max_uses:4,max_results:5,max_total_results:10,max_characters:2000}},

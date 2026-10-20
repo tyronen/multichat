@@ -1,7 +1,7 @@
 "use client";
 
 import { costTotal, money, readSSE } from "@/lib/core";
-import { DEFAULT_MODEL, modelFor, MODELS } from "@/lib/models";
+import { DEFAULT_MODEL, modelFor, MODELS, MODEL_PRICE_DESCRIPTION } from "@/lib/models";
 import { EMPTY, type Message, type Prompt, type State } from "@/lib/types";
 import {
   ArrowDownToLine,
@@ -974,6 +974,7 @@ export default function ChatApp() {
                     <span className="model-dot" />
                     <select
                       aria-label="Model"
+                      title={MODEL_PRICE_DESCRIPTION}
                       value={model}
                       onChange={(e) => void changeModel(e.target.value)}
                       disabled={busy || (streaming && !generationId)}
@@ -983,7 +984,7 @@ export default function ChatApp() {
                       )}
                       {MODELS.map((m) => (
                         <option key={m.id} value={m.id}>
-                          {m.name} · ${m.inputPricePerMillion}/M input
+                          {m.name} · ${m.estimatedPricePerMillion.toFixed(2)}/Mtok
                         </option>
                       ))}
                     </select>

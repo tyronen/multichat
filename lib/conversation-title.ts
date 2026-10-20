@@ -49,7 +49,7 @@ export async function nameConversation(generationId:string,user:string,assistant
   if(start.skip)return;id=start.generation_id;
   const res=await deps.fetch('https://openrouter.ai/api/v1/chat/completions',{
    method:'POST',signal:AbortSignal.any([signal,AbortSignal.timeout(10000)]),
-   headers:{Authorization:'Bearer '+deps.key,'Content-Type':'application/json','X-OpenRouter-Title':'MultiChat'},
+   headers:{Authorization:'Bearer '+deps.key,'Content-Type':'application/json','X-OpenRouter-Title':'MultiChat','HTTP-Referer':'https://multichat-topaz.vercel.app','X-OpenRouter-App-Visibility':'hidden'},
    body:JSON.stringify({model:TITLE_MODEL,messages,max_tokens:128,stream:false,reasoning:{enabled:false},provider:{allow_fallbacks:true,require_parameters:true,data_collection:'deny',max_price:{prompt:Number(rates.prompt)*1e6,completion:Number(rates.completion)*1e6}}}),
   });
   if(!res.ok){if([400,401,402,403,404,413,422,429].includes(res.status))cost='0';return;}

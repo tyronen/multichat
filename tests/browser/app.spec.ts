@@ -46,6 +46,13 @@ test('private login, recovery, and responsive layout',async({page},info)=>{
 test('prompt edits, model switching, conversation costs, and rewind',async({page},info)=>{
  const state=await setup(page);const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto('/');await expect(page.getByRole('heading',{name:'Choose a prompt'})).toBeVisible();
+ const picker=page.getByLabel('Model',{exact:true});
+ await expect(picker).toHaveValue('~z-ai/glm-flash-latest');
+ await expect(picker.locator('option').first()).toHaveText('GLM Flash Latest · $0.06/Mtok');
+ await expect(picker).toHaveAttribute('title',/3\.48:1 input\/output ratio, 53\.9% input cache hits/);
+ for(const model of ['xiaomi/mimo-v2.6-flash','~z-ai/glm-flash-latest','~deepseek/deepseek-flash-latest','qwen/qwen3.8-flash']){
+  await picker.selectOption(model);await expect(picker).toHaveValue(model);
+ }
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await page.screenshot({path:`test-results/${info.project.name}-home.png`,fullPage:true});
  await page.getByLabel('Message',{exact:true}).fill('What makes a useful question?');await page.getByRole('button',{name:'Send message',exact:true}).click();

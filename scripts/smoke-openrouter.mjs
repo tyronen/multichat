@@ -2,7 +2,7 @@ import {readFile} from 'node:fs/promises';
 import {parseEnv} from 'node:util';
 const env=parseEnv(await readFile('.env.local','utf8'));
 if(!env.OPENROUTER_API_KEY)throw new Error('Missing OpenRouter key');
-const response=await fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',headers:{Authorization:`Bearer ${env.OPENROUTER_API_KEY}`,'Content-Type':'application/json','X-OpenRouter-Title':'MultiChat'},body:JSON.stringify({model:'openai/gpt-4.1-mini',messages:[{role:'user',content:'Reply with the word ready.'}],max_tokens:8,stream:true,stream_options:{include_usage:true},provider:{require_parameters:true,data_collection:'deny',max_price:{prompt:0.4,completion:1.6}}}),signal:AbortSignal.timeout(30000)});
+const response=await fetch('https://openrouter.ai/api/v1/chat/completions',{method:'POST',headers:{Authorization:`Bearer ${env.OPENROUTER_API_KEY}`,'Content-Type':'application/json','X-OpenRouter-Title':'MultiChat','HTTP-Referer':'https://multichat-topaz.vercel.app','X-OpenRouter-App-Visibility':'hidden'},body:JSON.stringify({model:'openai/gpt-4.1-mini',messages:[{role:'user',content:'Reply with the word ready.'}],max_tokens:8,stream:true,stream_options:{include_usage:true},provider:{require_parameters:true,data_collection:'deny',max_price:{prompt:0.4,completion:1.6}}}),signal:AbortSignal.timeout(30000)});
 if(!response.ok)throw new Error(`OpenRouter returned HTTP ${response.status}; response suppressed.`);
 let text='';for await(const chunk of response.body)text+=new TextDecoder().decode(chunk);
 const chunks=text.split('\n').filter(s=>s.startsWith('data: {')).map(s=>JSON.parse(s.slice(6)));
