@@ -2,6 +2,8 @@
 
 A private chat app for a Mac browser or an iPhone Home Screen. It supports editable prompts, switching models within a conversation, rewinding history, and per-turn and conversation costs. Chats sync through Supabase; all model requests use OpenRouter.
 
+Responses render LaTeX maths with KaTeX: `$…$` or `\(…\)` for inline maths, and `$$…$$` (on separate lines) or `\[…\]` for display equations. Code examples remain literal; wide display equations scroll horizontally on mobile. Invalid or unsupported expressions remain readable as source.
+
 - **App:** [multichat-topaz.vercel.app](https://multichat-topaz.vercel.app)
 - **Vercel project:** `multichat`
 - **Supabase project:** `vwnoukiccjbwhfbwsypg` ([dashboard](https://supabase.com/dashboard/project/vwnoukiccjbwhfbwsypg))

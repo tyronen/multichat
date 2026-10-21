@@ -12,3 +12,4 @@ playwright-report/
 supabase/.temp/
 
 .next-handoff-test/
+*.csv

@@ -49,7 +49,7 @@ The app reads its database target from environment variables, not `supabase/conf
 | --- | --- |
 | App shell | `app/page.tsx`, `app/layout.tsx`, `app/globals.css`: client entry, metadata, viewport and responsive styling. |
 | UI and client state | `components/chat-app.tsx`: separate prompt-library/editor screens, conversation selection, SSE consumption, drafts, foreground refresh, login polling, prompt revisions, import/export and settings. |
-| Response rendering | `components/markdown.tsx`: GFM, raw HTML omitted, remote images replaced with text, external links isolated. |
+| Response rendering | `components/markdown.tsx`: GFM and KaTeX maths, raw HTML omitted, remote images replaced with text, external links isolated. `lib/markdown-math.ts` normalizes LaTeX delimiters outside code; KaTeX CSS/fonts are bundled locally. |
 | API foundations | `lib/server.ts`: Supabase cookie adapter, `owner()`, `command()`, origin checks, bounded JSON reads, safe errors and no-store responses. |
 | Data API | `app/api/data/route.ts`: state/export GET; validated mutations and backup import POST. |
 | Generation API | `app/api/turn/route.ts`: authenticated streaming request, preflight, checkpoints, cancellation, timeout and final persistence. |

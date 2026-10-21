@@ -33,6 +33,38 @@ async function setup(page:Page){
 }
 async function nav(page:Page,name:RegExp){if(await page.getByRole('button',{name:'Open navigation',exact:true}).isVisible())await page.getByRole('button',{name:'Open navigation',exact:true}).click();await page.getByRole('button',{name}).click();}
 
+test('maths renders with local fonts and wide equations scroll within the reply',async({page},info)=>{
+ const state=await setup(page);
+ const c={id:randomUUID(),title:'Maths rendering',version:1,prompt_id:state.prompts[0].id,model:'~z-ai/glm-flash-latest',created_at:now,updated_at:now};
+ state.conversations.push(c);
+ const content=String.raw`Inline $x^2$ and \(\frac{1}{2}\).
+
+\[\sum_{n=1}^{\infty} \frac{1}{n^2}=\frac{\pi^2}{6}\]
+
+$$
+${Array.from({length:30},(_,i)=>`x_{${i}}`).join(' + ')}
+$$
+
+Code: `+'`\\(literal\\)`'+String.raw` and invalid $\frac{1}{$.`;
+ state.messages.push({id:randomUUID(),conversation_id:c.id,seq:1,role:'assistant',content,generation_id:null,created_at:now});
+ const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto('/?chat='+c.id);
+ const reply=page.locator('.message.assistant .message-content');
+ await expect(reply.locator('.katex')).toHaveCount(4);
+ await expect(reply.locator('.katex-display')).toHaveCount(2);
+ await expect(reply.locator('code')).toHaveText('\\(literal\\)');
+ await expect(reply.locator('.katex-error')).toBeVisible();
+ await page.evaluate(()=>document.fonts.ready);
+ expect(await page.evaluate(()=>Array.from(document.fonts).some(font=>font.family==='KaTeX_Main'&&font.status==='loaded'))).toBe(true);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ const wide=reply.locator('.katex-display').last();
+ expect(await wide.evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(true);
+ await wide.evaluate(el=>{el.scrollLeft=100;});
+ expect(await wide.evaluate(el=>el.scrollLeft)).toBeGreaterThan(0);
+ expect(errors).toEqual([]);
+ await page.screenshot({path:`test-results/${info.project.name}-maths.png`,fullPage:true});
+});
+
 test('private login, recovery, and responsive layout',async({page},info)=>{
  await page.route('**/api/data**',r=>r.fulfill({status:401,json:{error:'Please sign in.'}}));
  await page.goto('/');await expect(page.getByRole('heading',{name:'Welcome to MultiChat.'})).toBeVisible();
