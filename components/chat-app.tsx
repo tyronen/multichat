@@ -147,6 +147,14 @@ export default function ChatApp() {
         );
         if (tick !== sequence.current) return;
         setData(state);
+        // Replace the live reply and its saved copy in the same render. Clearing
+        // it before this request finishes collapses the page and clamps scrolling.
+        // Keep the live text available if a refresh fails.
+        if (!streamingRef.current) {
+          setLive("");
+          setGenerationId(undefined);
+          generationRef.current = undefined;
+        }
         setGate("ready");
         setError("");
         if (initial)
@@ -266,6 +274,8 @@ export default function ChatApp() {
     setSidebar(false);
     setDraft("");
     setLive("");
+    setGenerationId(undefined);
+    generationRef.current = undefined;
     void load(id);
     if (!id) setModel(DEFAULT_MODEL);
   }
@@ -329,6 +339,8 @@ export default function ChatApp() {
     const originalDraft = draft;
     setBusy(true);
     setLive("");
+    setGenerationId(undefined);
+    generationRef.current = undefined;
     try {
       if (!c) {
         if (!currentPrompt) throw new Error("Choose a prompt first.");
@@ -390,10 +402,7 @@ export default function ChatApp() {
       setBusy(false);
       setStreaming(false);
       streamingRef.current = false;
-      setGenerationId(undefined);
-      generationRef.current = undefined;
       controller.current = null;
-      setLive("");
       await load(selectedRef.current);
     }
   }
@@ -793,7 +802,7 @@ export default function ChatApp() {
                   </div>
                   {visibleMessages
                     .filter(
-                      (m) => !(streaming && m.generation_id === generationId),
+                      (m) => m.generation_id !== generationId,
                     )
                     .map((m) => {
                       const g = data.generations.find(
@@ -898,14 +907,14 @@ export default function ChatApp() {
                         </article>
                       );
                     })}
-                  {streaming && (
+                  {(streaming || generationId) && (
                     <article className="message assistant">
                       <div className="message-label">
                         <span className="assistant-avatar">
                           <BookOpen size={14} />
                         </span>
                         {modelFor(streamModel)?.name}
-                        <LoaderCircle size={13} className="spin" />
+                        {streaming && <LoaderCircle size={13} className="spin" />}
                       </div>
                       <div className="message-content live-response">
                         {live ? (

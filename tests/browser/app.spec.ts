@@ -121,7 +121,8 @@ test('all prompts form vertical lists and editing has its own screen',async({pag
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
 
-test('incoming reply stays put through streaming, manual scrolling, and completion',async({page})=>{
+for (const refreshFails of [false, true]) {
+test(`incoming reply stays put when the completion refresh ${refreshFails ? 'fails' : 'is delayed'}`,async({page})=>{
  const state=await setup(page);
  const c={id:randomUUID(),title:'Reading a long reply',version:1,prompt_id:state.prompts[0].id,model:'qwen/qwen3.8-max-0902',created_at:now,updated_at:now};
  state.conversations.push(c);
@@ -147,8 +148,11 @@ test('incoming reply stays put through streaming, manual scrolling, and completi
  await page.getByRole('button',{name:'Send message',exact:true}).click();
  await expect(page.getByRole('button',{name:'Stop response',exact:true})).toBeVisible();
  const gid=randomUUID();
+ const answer={id:randomUUID(),conversation_id:c.id,seq:4,role:'assistant',content:'',generation_id:gid,created_at:now};
+ state.messages.push({id:randomUUID(),conversation_id:c.id,seq:3,role:'user',content:'Please continue',generation_id:null,created_at:now},answer);
  await page.evaluate(({gid,version})=>{(window as any).replyChunk({type:'start',generation_id:gid,version});(window as any).replyChunk({type:'delta',text:'New response.\n\n'.repeat(60)});},{gid,version:c.version});
  await expect(page.locator('.live-response')).toContainText('New response.');
+ await expect(page.locator('.message.user').last()).toHaveText(/Please continue/);
  await expect.poll(()=>scroll.evaluate(el=>el.scrollTop)).toBeCloseTo(initial,0);
  // Even scrolling to the bottom manually must not turn automatic following back on.
  await scroll.evaluate(el=>{el.scrollTop=el.scrollHeight;});
@@ -156,10 +160,45 @@ test('incoming reply stays put through streaming, manual scrolling, and completi
  await page.evaluate(()=>(window as any).replyChunk({type:'delta',text:'More arriving text.\n\n'.repeat(40)}));
  await expect(page.locator('.live-response')).toContainText('More arriving text.');
  await expect.poll(()=>scroll.evaluate(el=>el.scrollTop)).toBeCloseTo(manual,0);
- await scroll.evaluate(el=>{el.scrollTop=200;});
- state.messages.push({id:randomUUID(),conversation_id:c.id,seq:3,role:'user',content:'Please continue',generation_id:null,created_at:now},{id:randomUUID(),conversation_id:c.id,seq:4,role:'assistant',content:'New response.\n\n'.repeat(60)+'More arriving text.\n\n'.repeat(40),generation_id:gid,created_at:now});
+ // Read midway through the new reply, beyond the height of the old history.
+ // A brief removal of the reply would clamp this position to the old bottom.
+ await scroll.evaluate(el=>{el.scrollTop+=el.querySelector('.live-response')!.getBoundingClientRect().top-el.getBoundingClientRect().top+900;});
+ const reading=await scroll.evaluate(el=>el.scrollTop);
+ let releaseRefresh!:()=>void;
+ const refreshGate=new Promise<void>(resolve=>{releaseRefresh=resolve;});
+ let refreshRequested=false;
+ await page.route('**/api/data**',async route=>{
+  refreshRequested=true;
+  await refreshGate;
+  await route.fulfill(refreshFails?{status:503,json:{error:'Connection unavailable.'}}:{json:state});
+ });
+ answer.content='New response.\n\n'.repeat(60)+'More arriving text.\n\n'.repeat(40);
+ // Sample every rendered frame, including the handoff, to catch transient jumps.
+ await scroll.evaluate(el=>{
+  const samples:number[]=[];
+  (window as any).readingSamples=samples;
+  const sample=()=>{samples.push(el.scrollTop);(window as any).readingFrame=requestAnimationFrame(sample);};
+  sample();
+ });
  await page.evaluate(()=>{(window as any).replyChunk({type:'done'});(window as any).replyEnd();});
+ await expect.poll(()=>refreshRequested).toBe(true);
+ await page.evaluate(()=>new Promise<void>(resolve=>{let frames=0;const next=()=>{if(++frames===10)resolve();else requestAnimationFrame(next);};requestAnimationFrame(next);}));
+ const duringRefresh=await scroll.evaluate(el=>el.scrollTop);
+ releaseRefresh();
+ expect(duringRefresh).toBeCloseTo(reading,0);
+ if(refreshFails){
+  await expect(page.getByRole('alert').filter({hasText:'Connection unavailable.'})).toBeVisible();
+  await expect(page.locator('.live-response')).toContainText('More arriving text.');
+  await expect(page.getByRole('button',{name:'Stop response',exact:true})).toHaveCount(0);
+  // A later successful foreground refresh can adopt the saved copy.
+  await page.unroute('**/api/data**');
+  await page.route('**/api/data**',route=>route.fulfill({json:state}));
+  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+ }
  await expect(page.locator('.live-response')).toHaveCount(0);
  await expect(page.locator('.message.assistant').last()).toContainText('More arriving text.');
- await expect.poll(()=>scroll.evaluate(el=>el.scrollTop)).toBeCloseTo(200,0);
+ await expect.poll(()=>scroll.evaluate(el=>el.scrollTop)).toBeCloseTo(reading,0);
+ const samples=await page.evaluate(()=>{cancelAnimationFrame((window as any).readingFrame);return (window as any).readingSamples as number[];});
+ expect(Math.max(...samples.map(position=>Math.abs(position-reading)))).toBeLessThan(1);
 });
+}
