@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "prepare": "husky",
+    "format": "prettier --write \"**/*.{ts,tsx,mts,cts}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,mts,cts}\"",
     "dev": "next dev --hostname 127.0.0.1",
     "build": "next build",
     "start": "next start --hostname 127.0.0.1",
@@ -10,6 +13,9 @@
     "test": "tsx --test tests/*.test.ts",
     "test:browser": "playwright test",
     "test:auth": "node scripts/test-auth-handoff.mjs"
+  },
+  "lint-staged": {
+    "*.{ts,tsx,mts,cts}": "prettier --write"
   },
   "dependencies": {
     "@supabase/ssr": "0.12.7",
@@ -33,9 +39,12 @@
     "@types/node": "^24.0.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
+    "husky": "9.1.7",
+    "lint-staged": "16.4.0",
+    "prettier": "3.9.10",
+    "sharp": "0.35.5",
     "tsx": "^4.21.0",
-    "typescript": "^5.9.0",
-    "sharp": "0.35.5"
+    "typescript": "^5.9.0"
   },
   "engines": {
     "node": "24.x"

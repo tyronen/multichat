@@ -140,6 +140,14 @@ Google authentication or an email link may open in another browser while the use
 
 ## Validation and tools
 
+### Formatting and commit hooks
+
+Prettier is pinned in `devDependencies`. `.prettierrc.json` is the shared editor/CLI configuration: double quotes, semicolons and 100-column wrapping. `.vscode/settings.json` enables the recommended Prettier extension and format-on-save for TypeScript/TSX; keep formatting options in the shared config. `.prettierignore` excludes generated Next.js files and build/test output.
+
+The npm `prepare` lifecycle installs Husky's `.husky/pre-commit` hook, which runs local lint-staged to format staged `.ts`, `.tsx`, `.mts` and `.cts` files at any depth. lint-staged handles restaging and partially staged edits; do not replace it with `git add .` or format the entire working tree during commits. `npm run format` and `npm run format:check` cover all TypeScript. Existing files adopt the style when saved or committed; adding the hook does not require a full formatting sweep. Formatting does not replace the checks below.
+
+### Checks
+
 Run from the repository root. Setup and full command instructions are in the README.
 
 | Check | Purpose and boundary |

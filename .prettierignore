@@ -1,0 +1,8 @@
+node_modules/
+.next/
+.next-handoff-test/
+.vercel/
+test-results/
+playwright-report/
+supabase/.temp/
+next-env.d.ts

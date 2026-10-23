@@ -33,6 +33,14 @@ As of **18 October 2026**, Google sign-in and the email fallback are deployed, a
 
 OpenRouter requests identify the app as **MultiChat** using `X-OpenRouter-Title` and the production URL in `HTTP-Referer`, including local requests. `X-OpenRouter-App-Visibility: hidden` requests private attribution when OpenRouter first registers the app, keeping usage identifiable in your analytics without a public app listing. This header does not change an existing app’s visibility.
 
+## Code formatting
+
+`npm ci` (or `npm install`) enables the Git pre-commit hook. Each commit formats staged TypeScript files (`.ts`, `.tsx`, `.mts` and `.cts`) with Prettier and includes the formatting in the commit. Partially staged files keep their unstaged edits separate. A formatting error stops the commit; fix the reported file and commit again.
+
+In VS Code, install the recommended **Prettier - Code formatter** extension (`esbenp.prettier-vscode`) and trust this project. TypeScript formats on save using the same local Prettier version and project rules as the hook: double quotes, semicolons and 100-column wrapping.
+
+Run `npm run format` to format all TypeScript, or `npm run format:check` to check it without changes. Existing files adopt formatting when saved or committed unless you run the full formatting command. Generated Next.js files and build/test output are excluded.
+
 ## 1. Install the development environment
 
 You need Node.js **24.x**, npm, a Supabase project, and an OpenRouter API key with available credit. Deployment additionally needs a Vercel account and CLI.
