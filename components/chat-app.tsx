@@ -49,14 +49,12 @@ async function request(path: string, body?: unknown) {
   const res = await fetch(path, {
     method: body === undefined ? "GET" : "POST",
     credentials: "same-origin",
-    headers:
-      body === undefined ? undefined : { "Content-Type": "application/json" },
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: "no-store",
   });
   const data = await res.json();
-  if (!res.ok)
-    throw new RequestError(data.error ?? "Something went wrong.", res.status);
+  if (!res.ok) throw new RequestError(data.error ?? "Something went wrong.", res.status);
   return data;
 }
 function download(name: string, data: string, type = "application/json") {
@@ -114,12 +112,8 @@ export default function ChatApp() {
   const textarea = useRef<HTMLTextAreaElement>(null);
   const sequence = useRef(0);
   const conversation = data.conversations.find((c) => c.id === selected);
-  const currentPrompt = data.prompts.find(
-    (p) => p.id === (conversation?.prompt_id ?? promptId),
-  );
-  const visibleMessages = data.messages.filter(
-    (m) => m.conversation_id === selected,
-  );
+  const currentPrompt = data.prompts.find((p) => p.id === (conversation?.prompt_id ?? promptId));
+  const visibleMessages = data.messages.filter((m) => m.conversation_id === selected);
   const total = costTotal(data.usage, data.generations, selected);
   const hasActive = !!data.generations.find(
     (g) =>
@@ -134,17 +128,14 @@ export default function ChatApp() {
       if (e.status === 401) {
         setData(EMPTY);
         setGate("login");
-      } else if (e.status === 503)
-        setNotice("Connection unavailable. Your draft is still here.");
+      } else if (e.status === 503) setNotice("Connection unavailable. Your draft is still here.");
     }
   }, []);
   const load = useCallback(
     async (id?: string, initial = false) => {
       const tick = ++sequence.current;
       try {
-        const state = await request(
-          "/api/data" + (id ? "?conversation_id=" + id : ""),
-        );
+        const state = await request("/api/data" + (id ? "?conversation_id=" + id : ""));
         if (tick !== sequence.current) return;
         setData(state);
         // Replace the live reply and its saved copy in the same render. Clearing
@@ -157,8 +148,7 @@ export default function ChatApp() {
         }
         setGate("ready");
         setError("");
-        if (initial)
-          setPromptId(state.prompts.find((p: Prompt) => !p.archived)?.id);
+        if (initial) setPromptId(state.prompts.find((p: Prompt) => !p.archived)?.id);
       } catch (e) {
         if (tick !== sequence.current) return;
         if (e instanceof RequestError && e.status === 401) {
@@ -183,8 +173,7 @@ export default function ChatApp() {
       })
       .catch(() => {});
     const chatId = new URL(window.location.href).searchParams.get("chat");
-    const initialId =
-      chatId && /^[0-9a-f-]{36}$/i.test(chatId) ? chatId : undefined;
+    const initialId = chatId && /^[0-9a-f-]{36}$/i.test(chatId) ? chatId : undefined;
     if (initialId) {
       setSelected(initialId);
       selectedRef.current = initialId;
@@ -238,8 +227,7 @@ export default function ChatApp() {
   useEffect(() => {
     if (textarea.current) {
       textarea.current.style.height = "auto";
-      textarea.current.style.height =
-        Math.min(textarea.current.scrollHeight, 180) + "px";
+      textarea.current.style.height = Math.min(textarea.current.scrollHeight, 180) + "px";
     }
   }, [draft]);
   useEffect(() => {
@@ -256,8 +244,7 @@ export default function ChatApp() {
       return result;
     } catch (e) {
       problem(e);
-      if (e instanceof RequestError && e.status === 409)
-        await load(selectedRef.current);
+      if (e instanceof RequestError && e.status === 409) await load(selectedRef.current);
       throw e;
     } finally {
       setBusy(false);
@@ -281,9 +268,7 @@ export default function ChatApp() {
   }
   function newChat(p?: Prompt) {
     if (streaming) {
-      setNotice(
-        "Stop the current response before starting another conversation.",
-      );
+      setNotice("Stop the current response before starting another conversation.");
       return;
     }
     choose();
@@ -326,8 +311,7 @@ export default function ChatApp() {
     }
   }
   async function send(regenerate = false) {
-    if (streaming || busy || hasActive || (!regenerate && !draft.trim()))
-      return;
+    if (streaming || busy || hasActive || (!regenerate && !draft.trim())) return;
     if (!modelFor(model)) {
       setError("Choose a configured model.");
       return;
@@ -416,8 +400,7 @@ export default function ChatApp() {
           ["pending", "streaming"].includes(g.status),
       )?.id;
     try {
-      if (id)
-        await request("/api/data", { action: "cancel", generation_id: id });
+      if (id) await request("/api/data", { action: "cancel", generation_id: id });
     } catch (e) {
       problem(e);
     }
@@ -462,8 +445,7 @@ export default function ChatApp() {
             "## " +
             (m.role === "user"
               ? "You"
-              : (data.generations.find((g) => g.id === m.generation_id)
-                  ?.model ?? "Assistant")) +
+              : (data.generations.find((g) => g.id === m.generation_id)?.model ?? "Assistant")) +
             "\n\n" +
             m.content,
         )
@@ -484,13 +466,7 @@ export default function ChatApp() {
       </main>
     );
   if (gate === "login")
-    return (
-      <Login
-        onReady={loginReady}
-        dashboard={dashboard}
-        configured={configured}
-      />
-    );
+    return <Login onReady={loginReady} dashboard={dashboard} configured={configured} />;
   if (gate === "recovery")
     return (
       <main className="gate">
@@ -499,25 +475,16 @@ export default function ChatApp() {
           <span className="eyebrow">CONNECTION PAUSED</span>
           <h1>A moment to reconnect.</h1>
           <p>
-            {error ||
-              "Your database is unavailable. It may be paused or temporarily unreachable."}
+            {error || "Your database is unavailable. It may be paused or temporarily unreachable."}
           </p>
           <p>
-            If the project is paused, select <strong>Resume project</strong> in
-            Supabase, then retry here.
+            If the project is paused, select <strong>Resume project</strong> in Supabase, then retry
+            here.
           </p>
-          <a
-            className="primary button"
-            href={dashboard}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
+          <a className="primary button" href={dashboard} target="_blank" rel="noopener noreferrer">
             Open Supabase dashboard <ArrowUpRight size={16} />
           </a>
-          <button
-            className="secondary"
-            onClick={() => void load(undefined, true)}
-          >
+          <button className="secondary" onClick={() => void load(undefined, true)}>
             <RefreshCw size={15} /> Retry connection
           </button>
         </div>
@@ -566,8 +533,7 @@ export default function ChatApp() {
               <button
                 key={c.id}
                 className={
-                  "conversation-link " +
-                  (selected === c.id && view === "chat" ? "active" : "")
+                  "conversation-link " + (selected === c.id && view === "chat" ? "active" : "")
                 }
                 onClick={() => choose(c.id)}
               >
@@ -586,9 +552,7 @@ export default function ChatApp() {
         <div className="sidebar-bottom">
           <button
             className={
-              view === "prompts" || view === "prompt-edit"
-                ? "nav-item active"
-                : "nav-item"
+              view === "prompts" || view === "prompt-edit" ? "nav-item active" : "nav-item"
             }
             onClick={() => {
               setView("prompts");
@@ -667,20 +631,13 @@ export default function ChatApp() {
         {error && (
           <div className="error-banner" role="alert">
             <span>{error}</span>
-            <button
-              className="text-button"
-              onClick={() => void load(selectedRef.current)}
-            >
+            <button className="text-button" onClick={() => void load(selectedRef.current)}>
               Refresh
             </button>
             <a href={dashboard} target="_blank" rel="noopener noreferrer">
               Dashboard ↗
             </a>
-            <button
-              className="icon"
-              aria-label="Dismiss error"
-              onClick={() => setError("")}
-            >
+            <button className="icon" aria-label="Dismiss error" onClick={() => setError("")}>
               <X size={14} />
             </button>
           </div>
@@ -703,9 +660,7 @@ export default function ChatApp() {
             onSave={async (body) => {
               const p = await mutate({ action: "prompt_save", ...body });
               setEditing(p.id);
-              setNotice(
-                "Prompt saved. Linked conversations will use it on their next turn.",
-              );
+              setNotice("Prompt saved. Linked conversations will use it on their next turn.");
               return p;
             }}
             onArchive={async (p) => {
@@ -751,10 +706,7 @@ export default function ChatApp() {
                       .map((p, i) => (
                         <button
                           key={p.id}
-                          className={
-                            "prompt-card " +
-                            (promptId === p.id ? "selected" : "")
-                          }
+                          className={"prompt-card " + (promptId === p.id ? "selected" : "")}
                           onClick={() => {
                             setPromptId(p.id);
                             setDraft(p.starter);
@@ -779,45 +731,27 @@ export default function ChatApp() {
                         </button>
                       ))}
                   </div>
-                  <button
-                    className="library-link"
-                    onClick={() => setView("prompts")}
-                  >
-                    Make it your own in the prompt library{" "}
-                    <ArrowUpRight size={14} />
+                  <button className="library-link" onClick={() => setView("prompts")}>
+                    Make it your own in the prompt library <ArrowUpRight size={14} />
                   </button>
                 </div>
               ) : (
                 <div className="messages">
                   <div className="conversation-heading">
-                    <span className="eyebrow">
-                      A CONVERSATION WITH POSSIBILITIES
-                    </span>
+                    <span className="eyebrow">A CONVERSATION WITH POSSIBILITIES</span>
                     <h1>{conversation.title}</h1>
                     <span>
-                      {currentPrompt?.title}{" "}
-                      <span className="dot-separator">·</span> Live prompt,
+                      {currentPrompt?.title} <span className="dot-separator">·</span> Live prompt,
                       version {currentPrompt?.version}
                     </span>
                   </div>
                   {visibleMessages
-                    .filter(
-                      (m) => m.generation_id !== generationId,
-                    )
+                    .filter((m) => m.generation_id !== generationId)
                     .map((m) => {
-                      const g = data.generations.find(
-                        (g) => g.id === m.generation_id,
-                      );
-                      const usage = data.usage.find(
-                        (u) => u.generation_id === m.generation_id,
-                      );
+                      const g = data.generations.find((g) => g.id === m.generation_id);
+                      const usage = data.usage.find((u) => u.generation_id === m.generation_id);
                       const cumulative = g
-                        ? costTotal(
-                            data.usage,
-                            data.generations,
-                            conversation.id,
-                            g.created_at,
-                          )
+                        ? costTotal(data.usage, data.generations, conversation.id, g.created_at)
                         : null;
                       return (
                         <article key={m.id} className={"message " + m.role}>
@@ -831,9 +765,7 @@ export default function ChatApp() {
                                 <span className="assistant-avatar">
                                   <BookOpen size={14} />
                                 </span>
-                                {modelFor(g?.model ?? "")?.name ??
-                                  g?.model ??
-                                  "Assistant"}
+                                {modelFor(g?.model ?? "")?.name ?? g?.model ?? "Assistant"}
                               </>
                             )}
                             <span className="message-tools">
@@ -871,8 +803,7 @@ export default function ChatApp() {
                               <Markdown>{m.content}</Markdown>
                             ) : (
                               <span className="muted">
-                                {g?.status === "pending" ||
-                                g?.status === "streaming"
+                                {g?.status === "pending" || g?.status === "streaming"
                                   ? "Response in progress…"
                                   : "No response text was saved."}
                               </span>
@@ -887,16 +818,14 @@ export default function ChatApp() {
                               </span>
                               <span>·</span>
                               <span>
-                                Conversation so far{" "}
-                                {money(cumulative?.amount ?? "0")}
+                                Conversation so far {money(cumulative?.amount ?? "0")}
                                 {cumulative?.pending ? " + pending" : ""}
                               </span>
                               <span>·</span>
                               <span>
                                 Prompt v
-                                {data.revisions.find(
-                                  (r) => r.id === g?.prompt_revision_id,
-                                )?.version ?? "?"}
+                                {data.revisions.find((r) => r.id === g?.prompt_revision_id)
+                                  ?.version ?? "?"}
                               </span>
                               {g && g.status !== "completed" && (
                                 <span className="turn-status">{g.status}</span>
@@ -945,13 +874,12 @@ export default function ChatApp() {
                   {!streaming &&
                     visibleMessages.at(-1)?.role === "assistant" &&
                     ["failed", "interrupted", "cancelled"].includes(
-                      data.generations.find(
-                        (g) => g.id === visibleMessages.at(-1)?.generation_id,
-                      )?.status ?? "",
+                      data.generations.find((g) => g.id === visibleMessages.at(-1)?.generation_id)
+                        ?.status ?? "",
                     ) && (
                       <p className="retry-hint">
-                        To try again, rewind to the preceding user message, then
-                        generate a response.
+                        To try again, rewind to the preceding user message, then generate a
+                        response.
                       </p>
                     )}
                 </div>
@@ -988,9 +916,7 @@ export default function ChatApp() {
                       onChange={(e) => void changeModel(e.target.value)}
                       disabled={busy || (streaming && !generationId)}
                     >
-                      {!modelFor(model) && (
-                        <option value={model}>{model} (unavailable)</option>
-                      )}
+                      {!modelFor(model) && <option value={model}>{model} (unavailable)</option>}
                       {MODELS.map((m) => (
                         <option key={m.id} value={m.id}>
                           {m.name} · ${m.estimatedPricePerMillion.toFixed(2)}/Mtok
@@ -1016,11 +942,7 @@ export default function ChatApp() {
                         disabled={busy || !draft.trim() || !currentPrompt}
                         onClick={() => void send()}
                       >
-                        {busy ? (
-                          <LoaderCircle size={19} className="spin" />
-                        ) : (
-                          <ArrowUp size={21} />
-                        )}
+                        {busy ? <LoaderCircle size={19} className="spin" /> : <ArrowUp size={21} />}
                       </button>
                     )}
                   </div>
@@ -1035,9 +957,7 @@ export default function ChatApp() {
                     onChange={(e) => void changePrompt(e.target.value)}
                     disabled={busy || streaming || hasActive}
                   >
-                    {!currentPrompt && (
-                      <option value="">Choose a prompt</option>
-                    )}
+                    {!currentPrompt && <option value="">Choose a prompt</option>}
                     {data.prompts
                       .filter((p) => !p.archived || p.id === currentPrompt?.id)
                       .map((p) => (
@@ -1068,23 +988,14 @@ export default function ChatApp() {
         <div role="status" className="toast">
           <Check size={15} />
           {notice}
-          <button
-            aria-label="Dismiss notification"
-            className="icon"
-            onClick={() => setNotice("")}
-          >
+          <button aria-label="Dismiss notification" className="icon" onClick={() => setNotice("")}>
             <X size={13} />
           </button>
         </div>
       )}
       {confirm && (
         <div className="modal-shade">
-          <div
-            className="modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Confirm rewind"
-          >
+          <div className="modal" role="dialog" aria-modal="true" aria-label="Confirm rewind">
             <RotateCcw size={25} />
             <h2>Rewind this conversation?</h2>
             <p>{confirm.text}</p>
@@ -1149,10 +1060,7 @@ function Login({
       inFlight = true;
       setChecking(true);
       try {
-        const result = await (claimRef.current ??= request(
-          "/api/auth/handoff",
-          {},
-        ));
+        const result = await (claimRef.current ??= request("/api/auth/handoff", {}));
         if (disposed) return;
         failures = 0;
         if (result.status === "ready") {
@@ -1239,9 +1147,7 @@ function Login({
       else window.location.assign(result.url);
     } catch (e) {
       popup?.close();
-      setError(
-        e instanceof Error ? e.message : "Google sign-in could not start.",
-      );
+      setError(e instanceof Error ? e.message : "Google sign-in could not start.");
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -1312,13 +1218,12 @@ function Login({
                     : "Open your email and tap the sign-in link. It can open in Gmail’s browser. Tap Approve sign-in on the page that opens."}
                 </li>
                 <li>
-                  Return to MultiChat using its Home Screen icon or original
-                  window. You’ll be signed in here automatically.
+                  Return to MultiChat using its Home Screen icon or original window. You’ll be
+                  signed in here automatically.
                 </li>
               </ol>
               <div className="signin-waiting" role="status">
-                <LoaderCircle size={15} className="spin" /> Waiting for you to
-                approve sign-in…
+                <LoaderCircle size={15} className="spin" /> Waiting for you to approve sign-in…
               </div>
             </>
           ) : (
@@ -1330,8 +1235,7 @@ function Login({
           )}
           {!configured && (
             <p className="inline-error">
-              Server configuration is incomplete. See the setup instructions in
-              the repository.
+              Server configuration is incomplete. See the setup instructions in the repository.
             </p>
           )}
           {!sent && (
@@ -1391,11 +1295,7 @@ function Login({
                 disabled={busy || checking}
                 onClick={() => void checkRef.current()}
               >
-                {checking ? (
-                  <LoaderCircle size={16} className="spin" />
-                ) : (
-                  <RefreshCw size={16} />
-                )}
+                {checking ? <LoaderCircle size={16} className="spin" /> : <RefreshCw size={16} />}
                 Check sign-in
               </button>
             ) : method === "google" ? (
@@ -1448,13 +1348,7 @@ function Login({
   );
 }
 
-function PromptLibrary({
-  data,
-  onEdit,
-}: {
-  data: State;
-  onEdit: (id?: string) => void;
-}) {
+function PromptLibrary({ data, onEdit }: { data: State; onEdit: (id?: string) => void }) {
   return (
     <div className="library-page">
       <div className="page-heading">
@@ -1468,11 +1362,7 @@ function PromptLibrary({
       </div>
       <div className="prompt-list">
         {data.prompts.map((p) => (
-          <button
-            className="prompt-list-item"
-            key={p.id}
-            onClick={() => onEdit(p.id)}
-          >
+          <button className="prompt-list-item" key={p.id} onClick={() => onEdit(p.id)}>
             <FileText size={20} />
             <span>
               <strong>
@@ -1480,8 +1370,8 @@ function PromptLibrary({
                 {p.archived && <small> Archived</small>}
               </strong>
               <small>
-                {data.conversations.filter((c) => c.prompt_id === p.id).length}{" "}
-                conversations · v{p.version}
+                {data.conversations.filter((c) => c.prompt_id === p.id).length} conversations · v
+                {p.version}
               </small>
             </span>
             <ChevronRight size={18} />
@@ -1536,8 +1426,7 @@ function PromptEditor({
     initialise(data.prompts.find((p) => p.id === editing));
   }, [editing, initialise]); // Retain the editor's original version while dirty, to detect concurrent edits.
   useEffect(() => {
-    if (!dirty && selected && selected.version !== baseVersion)
-      initialise(selected);
+    if (!dirty && selected && selected.version !== baseVersion) initialise(selected);
   }, [selected, dirty, baseVersion, initialise]);
   async function save() {
     setLocalError("");
@@ -1558,8 +1447,7 @@ function PromptEditor({
       <button
         className="text-button back-to-library"
         onClick={() => {
-          if (!dirty || window.confirm("Discard your unsaved prompt changes?"))
-            onBack();
+          if (!dirty || window.confirm("Discard your unsaved prompt changes?")) onBack();
         }}
       >
         <ChevronLeft size={18} /> Prompt library
@@ -1569,14 +1457,9 @@ function PromptEditor({
       </div>
       <div className="prompt-editor">
         <div className="editor-top">
-          <span className="eyebrow">
-            {selected ? "EDIT PROMPT" : "NEW PROMPT"}
-          </span>
+          <span className="eyebrow">{selected ? "EDIT PROMPT" : "NEW PROMPT"}</span>
           {selected && (
-            <button
-              className="text-button"
-              onClick={() => setRevisions(!revisions)}
-            >
+            <button className="text-button" onClick={() => setRevisions(!revisions)}>
               <History size={14} /> Version history
             </button>
           )}
@@ -1595,9 +1478,7 @@ function PromptEditor({
         </label>
         <label>
           Instructions
-          <span className="field-help">
-            How should the assistant approach this conversation?
-          </span>
+          <span className="field-help">How should the assistant approach this conversation?</span>
           <textarea
             className="instructions"
             placeholder="Be a thoughtful thinking partner…"
@@ -1611,9 +1492,7 @@ function PromptEditor({
         </label>
         <label>
           Starter message <span className="optional">optional</span>
-          <span className="field-help">
-            Prefilled once when you start a new conversation.
-          </span>
+          <span className="field-help">Prefilled once when you start a new conversation.</span>
           <textarea
             rows={3}
             placeholder="Something to get the conversation started"
@@ -1629,15 +1508,14 @@ function PromptEditor({
           <div className="live-warning">
             <span className="status-dot" />
             <span>
-              Used by {uses} conversation{uses === 1 ? "" : "s"}. Saving applies
-              to their next turns.
+              Used by {uses} conversation{uses === 1 ? "" : "s"}. Saving applies to their next
+              turns.
             </span>
           </div>
         )}
         {selected && baseVersion !== selected.version && (
           <p className="inline-error">
-            This prompt changed on another device. Copy your unsaved text, then
-            reload this editor.
+            This prompt changed on another device. Copy your unsaved text, then reload this editor.
           </p>
         )}
         {localError && (
@@ -1666,11 +1544,7 @@ function PromptEditor({
               <button
                 className="text-button"
                 disabled={busy}
-                onClick={() =>
-                  void onArchive(selected).catch((e) =>
-                    setLocalError(e.message),
-                  )
-                }
+                onClick={() => void onArchive(selected).catch((e) => setLocalError(e.message))}
               >
                 {selected.archived ? "Unarchive" : "Archive"}
               </button>
@@ -1682,19 +1556,11 @@ function PromptEditor({
             disabled={busy || !title.trim() || !dirty}
             onClick={() => void save()}
           >
-            {busy ? (
-              <LoaderCircle size={15} className="spin" />
-            ) : (
-              <Check size={15} />
-            )}{" "}
-            Save prompt
+            {busy ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />} Save prompt
           </button>
         </div>
         {selected && !selected.archived && (
-          <button
-            className="start-with-prompt"
-            onClick={() => onStart(selected)}
-          >
+          <button className="start-with-prompt" onClick={() => onStart(selected)}>
             Start a conversation with this prompt <ArrowUpRight size={14} />
           </button>
         )}
@@ -1713,12 +1579,7 @@ function PromptEditor({
                     className="text-button"
                     disabled={busy || r.version === selected.version}
                     onClick={() => {
-                      if (
-                        dirty &&
-                        !window.confirm(
-                          "Replace your unsaved text with this revision?",
-                        )
-                      )
+                      if (dirty && !window.confirm("Replace your unsaved text with this revision?"))
                         return;
                       setTitle(r.title);
                       setInstructions(r.instructions);
@@ -1726,9 +1587,7 @@ function PromptEditor({
                       setBaseId(selected.id);
                       setBaseVersion(selected.version);
                       setDirty(true);
-                      setLocalError(
-                        "Revision loaded. Save to make it the current version.",
-                      );
+                      setLocalError("Revision loaded. Save to make it the current version.");
                     }}
                   >
                     Load revision
@@ -1810,16 +1669,12 @@ function SettingsView({
         <div>
           <h2>Usage & spending</h2>
           <p>
-            USD model charges include rewound and interrupted turns. Pending
-            charges reserve part of your spending budget.
+            USD model charges include rewound and interrupted turns. Pending charges reserve part of
+            your spending budget.
           </p>
         </div>
         <div className="settings-buttons">
-          <button
-            className="secondary"
-            disabled={busy}
-            onClick={() => void run(onReconcile)}
-          >
+          <button className="secondary" disabled={busy} onClick={() => void run(onReconcile)}>
             <RefreshCw size={15} /> Refresh costs
           </button>
           <button className="text-button" onClick={() => setTab(!tab)}>
@@ -1849,12 +1704,8 @@ function SettingsView({
                       {g.imported ? " · imported" : ""}
                     </td>
                     <td>
-                      {data.usage.find((u) => u.generation_id === g.id)?.cost !=
-                      null
-                        ? money(
-                            data.usage.find((u) => u.generation_id === g.id)!
-                              .cost!,
-                          )
+                      {data.usage.find((u) => u.generation_id === g.id)?.cost != null
+                        ? money(data.usage.find((u) => u.generation_id === g.id)!.cost!)
                         : "Pending"}
                     </td>
                   </tr>
@@ -1882,8 +1733,8 @@ function SettingsView({
         <div>
           <h2>Take your notebook with you</h2>
           <p>
-            Export all conversations, prompt revisions, and usage. Imports add
-            independent copies without replacing existing data.
+            Export all conversations, prompt revisions, and usage. Imports add independent copies
+            without replacing existing data.
           </p>
         </div>
         <div className="settings-buttons">
@@ -1893,9 +1744,7 @@ function SettingsView({
             onClick={() =>
               void run(async () =>
                 download(
-                  "multichat-" +
-                    new Date().toISOString().slice(0, 10) +
-                    ".json",
+                  "multichat-" + new Date().toISOString().slice(0, 10) + ".json",
                   JSON.stringify(await request("/api/data?export=1"), null, 2),
                 ),
               )
@@ -1932,16 +1781,11 @@ function SettingsView({
         <div>
           <h2>Connection & recovery</h2>
           <p>
-            If Supabase pauses the database after inactivity, resume the project
-            in its dashboard. Your app will reconnect when it is ready.
+            If Supabase pauses the database after inactivity, resume the project in its dashboard.
+            Your app will reconnect when it is ready.
           </p>
         </div>
-        <a
-          className="secondary button"
-          href={dashboard}
-          target="_blank"
-          rel="noopener noreferrer"
-        >
+        <a className="secondary button" href={dashboard} target="_blank" rel="noopener noreferrer">
           Open Supabase dashboard <ArrowUpRight size={15} />
         </a>
       </section>
@@ -1949,9 +1793,8 @@ function SettingsView({
         <div>
           <h2>Private, and personal</h2>
           <p>
-            Only your account can use this notebook. Model requests pass through
-            OpenRouter to your selected provider. Chats are not end-to-end
-            encrypted.
+            Only your account can use this notebook. Model requests pass through OpenRouter to your
+            selected provider. Chats are not end-to-end encrypted.
           </p>
         </div>
         <button className="secondary" onClick={onLogout}>

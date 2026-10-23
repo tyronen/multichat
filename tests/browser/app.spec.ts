@@ -1,236 +1,611 @@
-import {test,expect,type Page} from '@playwright/test';
-import {randomUUID} from 'node:crypto';
-const now='2026-10-17T12:00:00.000Z';
-function fixture(){
- const prompts=['Everyday','Thinking partner','Writing desk','Research','Planning'].map((title,i)=>({id:randomUUID(),title,instructions:['Be a thoughtful, clear, and useful conversational partner. Answer directly.','Help me think carefully. Explore assumptions and tradeoffs.','Help me write and edit. Preserve my voice and use plain language.'][i%3],starter:'',version:1,archived:false,created_at:now,updated_at:now}));
- return {prompts,revisions:prompts.map(p=>({...p,id:randomUUID(),prompt_id:p.id})),conversations:[] as any[],messages:[] as any[],generations:[] as any[],usage:[] as any[]};
+import { test, expect, type Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
+const now = "2026-10-17T12:00:00.000Z";
+function fixture() {
+  const prompts = ["Everyday", "Thinking partner", "Writing desk", "Research", "Planning"].map(
+    (title, i) => ({
+      id: randomUUID(),
+      title,
+      instructions: [
+        "Be a thoughtful, clear, and useful conversational partner. Answer directly.",
+        "Help me think carefully. Explore assumptions and tradeoffs.",
+        "Help me write and edit. Preserve my voice and use plain language.",
+      ][i % 3],
+      starter: "",
+      version: 1,
+      archived: false,
+      created_at: now,
+      updated_at: now,
+    }),
+  );
+  return {
+    prompts,
+    revisions: prompts.map((p) => ({ ...p, id: randomUUID(), prompt_id: p.id })),
+    conversations: [] as any[],
+    messages: [] as any[],
+    generations: [] as any[],
+    usage: [] as any[],
+  };
 }
-async function setup(page:Page){
- const state=fixture();
- await page.route('**/api/health',r=>r.fulfill({json:{configured:true,dashboard:'https://supabase.com/dashboard/project/test'}}));
- await page.route('**/api/reconcile',r=>r.fulfill({json:{reconciled:0}}));
- await page.route('**/api/data**',async route=>{
-  if(route.request().method()==='GET'){await route.fulfill({json:state});return;}
-  const body=route.request().postDataJSON();
-  if(body.action==='prompt_save'){
-   let p=state.prompts.find(p=>p.id===body.id);
-   if(p){Object.assign(p,body,{version:p.version+1});}else{p={...body,id:randomUUID(),version:1,archived:false,created_at:now,updated_at:now};state.prompts.push(p!);}
-   state.revisions.unshift({...p!,id:randomUUID(),prompt_id:p!.id});await route.fulfill({json:p});return;
-  }
-  if(body.action==='conversation_create'){const c={id:randomUUID(),title:'New conversation',version:1,prompt_id:body.prompt_id,model:body.model,created_at:now,updated_at:now};state.conversations.push(c);await route.fulfill({json:c});return;}
-  if(body.action==='conversation_update'){const c=state.conversations.find(c=>c.id===body.conversation_id);Object.assign(c,body,{version:c.version+1});await route.fulfill({json:c});return;}
-  if(body.action==='rewind'){const msg=state.messages.find(m=>m.id===body.message_id);state.messages=state.messages.filter(m=>m.seq<=msg.seq);state.conversations[0].version++;await route.fulfill({json:{ok:true}});return;}
-  await route.fulfill({json:{ok:true}});
- });
- await page.route('**/api/turn',async route=>{
-  const body=route.request().postDataJSON();const c=state.conversations.find(c=>c.id===body.conversation_id);c.title=body.content??'A fresh answer';c.version++;
-  const gid=randomUUID();const rev=state.revisions.find(r=>r.prompt_id===c.prompt_id)!;
-  state.messages.push({id:randomUUID(),conversation_id:c.id,seq:1,role:'user',content:body.content??'Question',generation_id:null,created_at:now},{id:randomUUID(),conversation_id:c.id,seq:2,role:'assistant',content:'A thoughtful **answer** for your notebook.',generation_id:gid,created_at:now});
-  state.generations.push({id:gid,conversation_id:c.id,model:body.model,prompt_revision_id:rev.id,status:'completed',created_at:now});state.usage.push({generation_id:gid,cost:'0.0038',reserved:'0.5',created_at:now,tokens:null});
-  await route.fulfill({contentType:'text/event-stream',body:[{type:'start',generation_id:gid,version:c.version},{type:'delta',text:'A thoughtful **answer** for your notebook.'},{type:'done',cost:'0.0038'}].map(x=>'data: '+JSON.stringify(x)+'\n\n').join('')});
- });
- return state;
+async function setup(page: Page) {
+  const state = fixture();
+  await page.route("**/api/health", (r) =>
+    r.fulfill({
+      json: { configured: true, dashboard: "https://supabase.com/dashboard/project/test" },
+    }),
+  );
+  await page.route("**/api/reconcile", (r) => r.fulfill({ json: { reconciled: 0 } }));
+  await page.route("**/api/data**", async (route) => {
+    if (route.request().method() === "GET") {
+      await route.fulfill({ json: state });
+      return;
+    }
+    const body = route.request().postDataJSON();
+    if (body.action === "prompt_save") {
+      let p = state.prompts.find((p) => p.id === body.id);
+      if (p) {
+        Object.assign(p, body, { version: p.version + 1 });
+      } else {
+        p = {
+          ...body,
+          id: randomUUID(),
+          version: 1,
+          archived: false,
+          created_at: now,
+          updated_at: now,
+        };
+        state.prompts.push(p!);
+      }
+      state.revisions.unshift({ ...p!, id: randomUUID(), prompt_id: p!.id });
+      await route.fulfill({ json: p });
+      return;
+    }
+    if (body.action === "conversation_create") {
+      const c = {
+        id: randomUUID(),
+        title: "New conversation",
+        version: 1,
+        prompt_id: body.prompt_id,
+        model: body.model,
+        created_at: now,
+        updated_at: now,
+      };
+      state.conversations.push(c);
+      await route.fulfill({ json: c });
+      return;
+    }
+    if (body.action === "conversation_update") {
+      const c = state.conversations.find((c) => c.id === body.conversation_id);
+      Object.assign(c, body, { version: c.version + 1 });
+      await route.fulfill({ json: c });
+      return;
+    }
+    if (body.action === "rewind") {
+      const msg = state.messages.find((m) => m.id === body.message_id);
+      state.messages = state.messages.filter((m) => m.seq <= msg.seq);
+      state.conversations[0].version++;
+      await route.fulfill({ json: { ok: true } });
+      return;
+    }
+    await route.fulfill({ json: { ok: true } });
+  });
+  await page.route("**/api/turn", async (route) => {
+    const body = route.request().postDataJSON();
+    const c = state.conversations.find((c) => c.id === body.conversation_id);
+    c.title = body.content ?? "A fresh answer";
+    c.version++;
+    const gid = randomUUID();
+    const rev = state.revisions.find((r) => r.prompt_id === c.prompt_id)!;
+    state.messages.push(
+      {
+        id: randomUUID(),
+        conversation_id: c.id,
+        seq: 1,
+        role: "user",
+        content: body.content ?? "Question",
+        generation_id: null,
+        created_at: now,
+      },
+      {
+        id: randomUUID(),
+        conversation_id: c.id,
+        seq: 2,
+        role: "assistant",
+        content: "A thoughtful **answer** for your notebook.",
+        generation_id: gid,
+        created_at: now,
+      },
+    );
+    state.generations.push({
+      id: gid,
+      conversation_id: c.id,
+      model: body.model,
+      prompt_revision_id: rev.id,
+      status: "completed",
+      created_at: now,
+    });
+    state.usage.push({
+      generation_id: gid,
+      cost: "0.0038",
+      reserved: "0.5",
+      created_at: now,
+      tokens: null,
+    });
+    await route.fulfill({
+      contentType: "text/event-stream",
+      body: [
+        { type: "start", generation_id: gid, version: c.version },
+        { type: "delta", text: "A thoughtful **answer** for your notebook." },
+        { type: "done", cost: "0.0038" },
+      ]
+        .map((x) => "data: " + JSON.stringify(x) + "\n\n")
+        .join(""),
+    });
+  });
+  return state;
 }
-async function nav(page:Page,name:RegExp){if(await page.getByRole('button',{name:'Open navigation',exact:true}).isVisible())await page.getByRole('button',{name:'Open navigation',exact:true}).click();await page.getByRole('button',{name}).click();}
+async function nav(page: Page, name: RegExp) {
+  if (await page.getByRole("button", { name: "Open navigation", exact: true }).isVisible())
+    await page.getByRole("button", { name: "Open navigation", exact: true }).click();
+  await page.getByRole("button", { name }).click();
+}
 
-test('maths renders with local fonts and wide equations scroll within the reply',async({page},info)=>{
- const state=await setup(page);
- const c={id:randomUUID(),title:'Maths rendering',version:1,prompt_id:state.prompts[0].id,model:'~z-ai/glm-flash-latest',created_at:now,updated_at:now};
- state.conversations.push(c);
- const content=String.raw`Inline $x^2$ and \(\frac{1}{2}\).
+test("maths renders with local fonts and wide equations scroll within the reply", async ({
+  page,
+}, info) => {
+  const state = await setup(page);
+  const c = {
+    id: randomUUID(),
+    title: "Maths rendering",
+    version: 1,
+    prompt_id: state.prompts[0].id,
+    model: "~z-ai/glm-flash-latest",
+    created_at: now,
+    updated_at: now,
+  };
+  state.conversations.push(c);
+  const content =
+    String.raw`Inline $x^2$ and \(\frac{1}{2}\).
 
 \[\sum_{n=1}^{\infty} \frac{1}{n^2}=\frac{\pi^2}{6}\]
 
 $$
-${Array.from({length:30},(_,i)=>`x_{${i}}`).join(' + ')}
+${Array.from({ length: 30 }, (_, i) => `x_{${i}}`).join(" + ")}
 $$
 
-Code: `+'`\\(literal\\)`'+String.raw` and invalid $\frac{1}{$.`;
- state.messages.push({id:randomUUID(),conversation_id:c.id,seq:1,role:'assistant',content,generation_id:null,created_at:now});
- const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
- await page.goto('/?chat='+c.id);
- const reply=page.locator('.message.assistant .message-content');
- await expect(reply.locator('.katex')).toHaveCount(4);
- await expect(reply.locator('.katex-display')).toHaveCount(2);
- await expect(reply.locator('code')).toHaveText('\\(literal\\)');
- await expect(reply.locator('.katex-error')).toBeVisible();
- await page.evaluate(()=>document.fonts.ready);
- expect(await page.evaluate(()=>Array.from(document.fonts).some(font=>font.family==='KaTeX_Main'&&font.status==='loaded'))).toBe(true);
- expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
- const wide=reply.locator('.katex-display').last();
- expect(await wide.evaluate(el=>el.scrollWidth>el.clientWidth)).toBe(true);
- await wide.evaluate(el=>{el.scrollLeft=100;});
- expect(await wide.evaluate(el=>el.scrollLeft)).toBeGreaterThan(0);
- expect(errors).toEqual([]);
- await page.screenshot({path:`test-results/${info.project.name}-maths.png`,fullPage:true});
+Code: ` +
+    "`\\(literal\\)`" +
+    String.raw` and invalid $\frac{1}{$.`;
+  state.messages.push({
+    id: randomUUID(),
+    conversation_id: c.id,
+    seq: 1,
+    role: "assistant",
+    content,
+    generation_id: null,
+    created_at: now,
+  });
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/?chat=" + c.id);
+  const reply = page.locator(".message.assistant .message-content");
+  await expect(reply.locator(".katex")).toHaveCount(4);
+  await expect(reply.locator(".katex-display")).toHaveCount(2);
+  await expect(reply.locator("code")).toHaveText("\\(literal\\)");
+  await expect(reply.locator(".katex-error")).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  expect(
+    await page.evaluate(() =>
+      Array.from(document.fonts).some(
+        (font) => font.family === "KaTeX_Main" && font.status === "loaded",
+      ),
+    ),
+  ).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const wide = reply.locator(".katex-display").last();
+  expect(await wide.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  await wide.evaluate((el) => {
+    el.scrollLeft = 100;
+  });
+  expect(await wide.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+  await page.screenshot({ path: `test-results/${info.project.name}-maths.png`, fullPage: true });
 });
 
-test('private login, recovery, and responsive layout',async({page},info)=>{
- await page.route('**/api/data**',r=>r.fulfill({status:401,json:{error:'Please sign in.'}}));
- await page.goto('/');await expect(page.getByRole('heading',{name:'Welcome to MultiChat.'})).toBeVisible();
- await expect(page.getByLabel('Email address')).toBeVisible();
- expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
- await page.screenshot({path:`test-results/${info.project.name}-login.png`,fullPage:true});
- await page.unroute('**/api/data**');await page.route('**/api/data**',r=>r.fulfill({status:503,json:{error:'Database unavailable; it may be paused.'}}));
- await page.reload();await expect(page.getByRole('heading',{name:'A moment to reconnect.'})).toBeVisible();await expect(page.getByRole('link',{name:/Open Supabase dashboard/})).toBeVisible();
+test("private login, recovery, and responsive layout", async ({ page }, info) => {
+  await page.route("**/api/data**", (r) =>
+    r.fulfill({ status: 401, json: { error: "Please sign in." } }),
+  );
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Welcome to MultiChat." })).toBeVisible();
+  await expect(page.getByLabel("Email address")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: `test-results/${info.project.name}-login.png`, fullPage: true });
+  await page.unroute("**/api/data**");
+  await page.route("**/api/data**", (r) =>
+    r.fulfill({ status: 503, json: { error: "Database unavailable; it may be paused." } }),
+  );
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "A moment to reconnect." })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Open Supabase dashboard/ })).toBeVisible();
 });
 
-test('prompt edits, model switching, conversation costs, and rewind',async({page},info)=>{
- const state=await setup(page);const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
- await page.goto('/');await expect(page.getByRole('heading',{name:'Choose a prompt'})).toBeVisible();
- const picker=page.getByLabel('Model',{exact:true});
- await expect(picker).toHaveValue('~z-ai/glm-flash-latest');
- await expect(picker.locator('option').first()).toHaveText('GLM Flash Latest · $0.06/Mtok');
- await expect(picker).toHaveAttribute('title',/3\.48:1 input\/output ratio, 53\.9% input cache hits/);
- for(const model of ['xiaomi/mimo-v2.6-flash','~z-ai/glm-flash-latest','~deepseek/deepseek-flash-latest','qwen/qwen3.8-flash']){
-  await picker.selectOption(model);await expect(picker).toHaveValue(model);
- }
- expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
- await page.screenshot({path:`test-results/${info.project.name}-home.png`,fullPage:true});
- await page.getByLabel('Message',{exact:true}).fill('What makes a useful question?');await page.getByRole('button',{name:'Send message',exact:true}).click();
- await expect(page.getByText('This turn $0.0038',{exact:true})).toBeVisible();await expect(page.getByText('Conversation so far $0.0038',{exact:true})).toBeVisible();
- await page.getByLabel('Model',{exact:true}).selectOption('qwen/qwen3.8-max-0902');await expect(page.getByLabel('Model',{exact:true})).toHaveValue('qwen/qwen3.8-max-0902');
- await page.getByRole('button',{name:'Edit live prompt',exact:true}).click();await expect(page.getByText('Used by 1 conversation. Saving applies to their next turns.')).toBeVisible();
- await page.getByLabel('Instructions',{exact:false}).fill('Ask clear questions and challenge my assumptions.');await page.getByRole('button',{name:'Save prompt',exact:true}).click();await expect(page.getByText(/Prompt saved. Linked conversations/)).toBeVisible();
- expect(state.prompts[0].version).toBe(2);
- await page.screenshot({path:`test-results/${info.project.name}-prompts.png`,fullPage:true});
- await nav(page,/What makes a useful question/);await expect(page.getByText(/Live prompt, version 2/)).toBeVisible();
- await page.getByRole('button',{name:'Keep through this message',exact:true}).first().click();await page.getByRole('button',{name:'Rewind',exact:true}).click();
- await expect(page.getByRole('button',{name:'Generate a response',exact:true})).toBeVisible();expect(state.usage.length).toBe(1);expect(state.messages.length).toBe(1);
- await nav(page,/Settings & usage/);await expect(page.getByText('$0.0038',{exact:true})).toBeVisible();
- expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);expect(errors).toEqual([]);
+test("prompt edits, model switching, conversation costs, and rewind", async ({ page }, info) => {
+  const state = await setup(page);
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Choose a prompt" })).toBeVisible();
+  const picker = page.getByLabel("Model", { exact: true });
+  await expect(picker).toHaveValue("~z-ai/glm-flash-latest");
+  await expect(picker.locator("option").first()).toHaveText("GLM Flash Latest · $0.06/Mtok");
+  await expect(picker).toHaveAttribute(
+    "title",
+    /3\.48:1 input\/output ratio, 53\.9% input cache hits/,
+  );
+  for (const model of [
+    "xiaomi/mimo-v2.6-flash",
+    "~z-ai/glm-flash-latest",
+    "~deepseek/deepseek-flash-latest",
+    "qwen/qwen3.8-flash",
+  ]) {
+    await picker.selectOption(model);
+    await expect(picker).toHaveValue(model);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: `test-results/${info.project.name}-home.png`, fullPage: true });
+  await page.getByLabel("Message", { exact: true }).fill("What makes a useful question?");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("This turn $0.0038", { exact: true })).toBeVisible();
+  await expect(page.getByText("Conversation so far $0.0038", { exact: true })).toBeVisible();
+  await page.getByLabel("Model", { exact: true }).selectOption("qwen/qwen3.8-max-0902");
+  await expect(page.getByLabel("Model", { exact: true })).toHaveValue("qwen/qwen3.8-max-0902");
+  await page.getByRole("button", { name: "Edit live prompt", exact: true }).click();
+  await expect(
+    page.getByText("Used by 1 conversation. Saving applies to their next turns."),
+  ).toBeVisible();
+  await page
+    .getByLabel("Instructions", { exact: false })
+    .fill("Ask clear questions and challenge my assumptions.");
+  await page.getByRole("button", { name: "Save prompt", exact: true }).click();
+  await expect(page.getByText(/Prompt saved. Linked conversations/)).toBeVisible();
+  expect(state.prompts[0].version).toBe(2);
+  await page.screenshot({ path: `test-results/${info.project.name}-prompts.png`, fullPage: true });
+  await nav(page, /What makes a useful question/);
+  await expect(page.getByText(/Live prompt, version 2/)).toBeVisible();
+  await page
+    .getByRole("button", { name: "Keep through this message", exact: true })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "Rewind", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Generate a response", exact: true }),
+  ).toBeVisible();
+  expect(state.usage.length).toBe(1);
+  expect(state.messages.length).toBe(1);
+  await nav(page, /Settings & usage/);
+  await expect(page.getByText("$0.0038", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(errors).toEqual([]);
 });
 
-test('actual API rejects unauthenticated and cross-origin calls',async({request})=>{
- const read=await request.get('/api/data');expect(read.status()).toBe(401);
- const write=await request.post('/api/data',{headers:{origin:'https://intruder.example'},data:{action:'conversation_create'}});expect(write.status()).toBe(403);
- const turn=await request.post('/api/turn',{headers:{origin:'http://127.0.0.1:3000'},data:{}});expect(turn.status()).toBe(401);
+test("actual API rejects unauthenticated and cross-origin calls", async ({ request }) => {
+  const read = await request.get("/api/data");
+  expect(read.status()).toBe(401);
+  const write = await request.post("/api/data", {
+    headers: { origin: "https://intruder.example" },
+    data: { action: "conversation_create" },
+  });
+  expect(write.status()).toBe(403);
+  const turn = await request.post("/api/turn", {
+    headers: { origin: "http://127.0.0.1:3000" },
+    data: {},
+  });
+  expect(turn.status()).toBe(401);
 });
 
-test('email-browser approval signs the requesting PWA in after a reload',async({page,browser},info)=>{
- const state=fixture();let requested=false,approved=false,authenticated=false;let emails=0;
- await page.route('**/api/data**',r=>r.fulfill(authenticated?{json:state}:{status:401,json:{error:'Please sign in.'}}));
- await page.route('**/api/health',r=>r.fulfill({json:{configured:true,dashboard:'https://supabase.com/dashboard'}}));
- await page.route('**/api/reconcile',r=>r.fulfill({json:{reconciled:0}}));
- await page.route('**/api/auth',r=>{const body=r.request().postDataJSON();expect(body.action).toBe('send');emails++;requested=true;return r.fulfill({json:{ok:true,handoff:true}});});
- await page.route('**/api/auth/handoff',r=>{
-  if(approved){authenticated=true;return r.fulfill({json:{status:'ready'}});}
-  return r.fulfill({json:requested?{status:'pending',email:'owner@example.com'}:{status:'idle'}});
- });
- await page.goto('/');await page.getByLabel('Email address').fill('owner@example.com');await page.getByRole('button',{name:'Send sign-in email',exact:true}).click();
- await expect(page.getByRole('heading',{name:'Check your email.',exact:true})).toBeVisible();
- await expect(page.getByText(/It can open in Gmail’s browser/)).toBeVisible();
- await expect(page.getByLabel('Sign-in link or code')).toHaveCount(0);
- // iOS may reload the PWA while Gmail is open: recover the pending attempt.
- await page.reload();await expect(page.getByRole('heading',{name:'Check your email.',exact:true})).toBeVisible();await expect(page.getByLabel('Email address')).toHaveValue('owner@example.com');expect(emails).toBe(1);
- await page.screenshot({path:`test-results/${info.project.name}-signin-handoff.png`,fullPage:true});
- const gmail=await browser.newContext();const emailPage=await gmail.newPage();await emailPage.route('**/auth/approve',r=>r.fulfill({contentType:'text/html',body:'<html><form action="/auth/complete"><button>Approve sign-in</button></form></html>'}));
- await emailPage.goto('http://127.0.0.1:3000/auth/approve');await emailPage.getByRole('button',{name:'Approve sign-in',exact:true}).click();
- await expect(emailPage.getByRole('heading',{name:'Sign-in approved.',exact:true})).toBeVisible();
- approved=true;await page.bringToFront();await expect(page.getByRole('heading',{name:'Choose a prompt'})).toBeVisible({timeout:10000});
- expect(emails).toBe(1);await gmail.close();
+test("email-browser approval signs the requesting PWA in after a reload", async ({
+  page,
+  browser,
+}, info) => {
+  const state = fixture();
+  let requested = false,
+    approved = false,
+    authenticated = false;
+  let emails = 0;
+  await page.route("**/api/data**", (r) =>
+    r.fulfill(
+      authenticated ? { json: state } : { status: 401, json: { error: "Please sign in." } },
+    ),
+  );
+  await page.route("**/api/health", (r) =>
+    r.fulfill({ json: { configured: true, dashboard: "https://supabase.com/dashboard" } }),
+  );
+  await page.route("**/api/reconcile", (r) => r.fulfill({ json: { reconciled: 0 } }));
+  await page.route("**/api/auth", (r) => {
+    const body = r.request().postDataJSON();
+    expect(body.action).toBe("send");
+    emails++;
+    requested = true;
+    return r.fulfill({ json: { ok: true, handoff: true } });
+  });
+  await page.route("**/api/auth/handoff", (r) => {
+    if (approved) {
+      authenticated = true;
+      return r.fulfill({ json: { status: "ready" } });
+    }
+    return r.fulfill({
+      json: requested ? { status: "pending", email: "owner@example.com" } : { status: "idle" },
+    });
+  });
+  await page.goto("/");
+  await page.getByLabel("Email address").fill("owner@example.com");
+  await page.getByRole("button", { name: "Send sign-in email", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Check your email.", exact: true })).toBeVisible();
+  await expect(page.getByText(/It can open in Gmail’s browser/)).toBeVisible();
+  await expect(page.getByLabel("Sign-in link or code")).toHaveCount(0);
+  // iOS may reload the PWA while Gmail is open: recover the pending attempt.
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Check your email.", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Email address")).toHaveValue("owner@example.com");
+  expect(emails).toBe(1);
+  await page.screenshot({
+    path: `test-results/${info.project.name}-signin-handoff.png`,
+    fullPage: true,
+  });
+  const gmail = await browser.newContext();
+  const emailPage = await gmail.newPage();
+  await emailPage.route("**/auth/approve", (r) =>
+    r.fulfill({
+      contentType: "text/html",
+      body: '<html><form action="/auth/complete"><button>Approve sign-in</button></form></html>',
+    }),
+  );
+  await emailPage.goto("http://127.0.0.1:3000/auth/approve");
+  await emailPage.getByRole("button", { name: "Approve sign-in", exact: true }).click();
+  await expect(
+    emailPage.getByRole("heading", { name: "Sign-in approved.", exact: true }),
+  ).toBeVisible();
+  approved = true;
+  await page.bringToFront();
+  await expect(page.getByRole("heading", { name: "Choose a prompt" })).toBeVisible({
+    timeout: 10000,
+  });
+  expect(emails).toBe(1);
+  await gmail.close();
 });
 
-test('expired mobile sign-in asks for a fresh email',async({page})=>{
- let requested=false;
- await page.route('**/api/data**',r=>r.fulfill({status:401,json:{error:'Please sign in.'}}));
- await page.route('**/api/auth',r=>{requested=true;return r.fulfill({json:{ok:true,handoff:true}});});
- await page.route('**/api/auth/handoff',r=>r.fulfill({json:{status:requested?'expired':'idle'}}));
- await page.goto('/');await page.getByLabel('Email address').fill('owner@example.com');await page.getByRole('button',{name:'Send sign-in email',exact:true}).click();
- await expect(page.getByRole('alert').filter({hasText:'This sign-in request expired.'})).toBeVisible();
- await expect(page.getByRole('button',{name:'Use a different email or request a fresh link',exact:true})).toBeVisible();
+test("expired mobile sign-in asks for a fresh email", async ({ page }) => {
+  let requested = false;
+  await page.route("**/api/data**", (r) =>
+    r.fulfill({ status: 401, json: { error: "Please sign in." } }),
+  );
+  await page.route("**/api/auth", (r) => {
+    requested = true;
+    return r.fulfill({ json: { ok: true, handoff: true } });
+  });
+  await page.route("**/api/auth/handoff", (r) =>
+    r.fulfill({ json: { status: requested ? "expired" : "idle" } }),
+  );
+  await page.goto("/");
+  await page.getByLabel("Email address").fill("owner@example.com");
+  await page.getByRole("button", { name: "Send sign-in email", exact: true }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "This sign-in request expired." }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", {
+      name: "Use a different email or request a fresh link",
+      exact: true,
+    }),
+  ).toBeVisible();
 });
 
-test('all prompts form vertical lists and editing has its own screen',async({page})=>{
- await setup(page);await page.goto('/');
- const cards=page.locator('.prompt-card');await expect(cards).toHaveCount(5);
- const boxes=await cards.evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width};}));
- expect(boxes.every((r,i)=>r.x===boxes[0].x&&(!i||r.y>boxes[i-1].y))).toBe(true);
- await nav(page,/Prompt library/);await expect(page.locator('.prompt-list-item')).toHaveCount(5);await expect(page.getByLabel('Instructions',{exact:false})).toHaveCount(0);
- await page.getByRole('button',{name:'New prompt',exact:true}).click();await expect(page.getByRole('heading',{name:'New prompt',exact:true})).toBeVisible();await expect(page.locator('.prompt-list-item')).toHaveCount(0);
- await page.getByRole('button',{name:'Prompt library',exact:true}).click();await page.getByRole('button',{name:/Planning.*conversations/}).click();
- await expect(page.getByRole('heading',{name:'Edit prompt',exact:true})).toBeVisible();await expect(page.getByLabel('Name',{exact:true})).toHaveValue('Planning');await expect(page.locator('.prompt-list-item')).toHaveCount(0);
- expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+test("all prompts form vertical lists and editing has its own screen", async ({ page }) => {
+  await setup(page);
+  await page.goto("/");
+  const cards = page.locator(".prompt-card");
+  await expect(cards).toHaveCount(5);
+  const boxes = await cards.evaluateAll((nodes) =>
+    nodes.map((n) => {
+      const r = n.getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width };
+    }),
+  );
+  expect(boxes.every((r, i) => r.x === boxes[0].x && (!i || r.y > boxes[i - 1].y))).toBe(true);
+  await nav(page, /Prompt library/);
+  await expect(page.locator(".prompt-list-item")).toHaveCount(5);
+  await expect(page.getByLabel("Instructions", { exact: false })).toHaveCount(0);
+  await page.getByRole("button", { name: "New prompt", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "New prompt", exact: true })).toBeVisible();
+  await expect(page.locator(".prompt-list-item")).toHaveCount(0);
+  await page.getByRole("button", { name: "Prompt library", exact: true }).click();
+  await page.getByRole("button", { name: /Planning.*conversations/ }).click();
+  await expect(page.getByRole("heading", { name: "Edit prompt", exact: true })).toBeVisible();
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Planning");
+  await expect(page.locator(".prompt-list-item")).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
 for (const refreshFails of [false, true]) {
-test(`incoming reply stays put when the completion refresh ${refreshFails ? 'fails' : 'is delayed'}`,async({page})=>{
- const state=await setup(page);
- const c={id:randomUUID(),title:'Reading a long reply',version:1,prompt_id:state.prompts[0].id,model:'qwen/qwen3.8-max-0902',created_at:now,updated_at:now};
- state.conversations.push(c);
- state.messages.push({id:randomUUID(),conversation_id:c.id,seq:1,role:'user',content:'An earlier question',generation_id:null,created_at:now},{id:randomUUID(),conversation_id:c.id,seq:2,role:'assistant',content:'Earlier context.\n\n'.repeat(60),generation_id:null,created_at:now});
- // Deliver real SSE chunks on demand without calling a model or the live database.
- await page.addInitScript(()=>{
-  const originalFetch=window.fetch;
-  (window as any).replyChunk=(event:unknown)=>{};
-  window.fetch=async(input,init)=>{
-   if(input==='/api/turn')return new Response(new ReadableStream({start(controller){
-    (window as any).replyChunk=(event:unknown)=>controller.enqueue(new TextEncoder().encode('data: '+JSON.stringify(event)+'\n\n'));
-    (window as any).replyEnd=()=>controller.close();
-   }}),{headers:{'Content-Type':'text/event-stream'}});
-   return originalFetch(input,init);
-  };
- });
- await page.goto('/?chat='+c.id);
- const scroll=page.locator('.chat-scroll');
- await expect(page.getByText('An earlier question',{exact:true})).toBeVisible();
- await scroll.evaluate(el=>{el.scrollTop=el.scrollHeight;});
- const initial=await scroll.evaluate(el=>el.scrollTop);
- await page.getByLabel('Message',{exact:true}).fill('Please continue');
- await page.getByRole('button',{name:'Send message',exact:true}).click();
- await expect(page.getByRole('button',{name:'Stop response',exact:true})).toBeVisible();
- const gid=randomUUID();
- const answer={id:randomUUID(),conversation_id:c.id,seq:4,role:'assistant',content:'',generation_id:gid,created_at:now};
- state.messages.push({id:randomUUID(),conversation_id:c.id,seq:3,role:'user',content:'Please continue',generation_id:null,created_at:now},answer);
- await page.evaluate(({gid,version})=>{(window as any).replyChunk({type:'start',generation_id:gid,version});(window as any).replyChunk({type:'delta',text:'New response.\n\n'.repeat(60)});},{gid,version:c.version});
- await expect(page.locator('.live-response')).toContainText('New response.');
- await expect(page.locator('.message.user').last()).toHaveText(/Please continue/);
- await expect.poll(()=>scroll.evaluate(el=>el.scrollTop)).toBeCloseTo(initial,0);
- // Even scrolling to the bottom manually must not turn automatic following back on.
- await scroll.evaluate(el=>{el.scrollTop=el.scrollHeight;});
- const manual=await scroll.evaluate(el=>el.scrollTop);
- await page.evaluate(()=>(window as any).replyChunk({type:'delta',text:'More arriving text.\n\n'.repeat(40)}));
- await expect(page.locator('.live-response')).toContainText('More arriving text.');
- await expect.poll(()=>scroll.evaluate(el=>el.scrollTop)).toBeCloseTo(manual,0);
- // Read midway through the new reply, beyond the height of the old history.
- // A brief removal of the reply would clamp this position to the old bottom.
- await scroll.evaluate(el=>{el.scrollTop+=el.querySelector('.live-response')!.getBoundingClientRect().top-el.getBoundingClientRect().top+900;});
- const reading=await scroll.evaluate(el=>el.scrollTop);
- let releaseRefresh!:()=>void;
- const refreshGate=new Promise<void>(resolve=>{releaseRefresh=resolve;});
- let refreshRequested=false;
- await page.route('**/api/data**',async route=>{
-  refreshRequested=true;
-  await refreshGate;
-  await route.fulfill(refreshFails?{status:503,json:{error:'Connection unavailable.'}}:{json:state});
- });
- answer.content='New response.\n\n'.repeat(60)+'More arriving text.\n\n'.repeat(40);
- // Sample every rendered frame, including the handoff, to catch transient jumps.
- await scroll.evaluate(el=>{
-  const samples:number[]=[];
-  (window as any).readingSamples=samples;
-  const sample=()=>{samples.push(el.scrollTop);(window as any).readingFrame=requestAnimationFrame(sample);};
-  sample();
- });
- await page.evaluate(()=>{(window as any).replyChunk({type:'done'});(window as any).replyEnd();});
- await expect.poll(()=>refreshRequested).toBe(true);
- await page.evaluate(()=>new Promise<void>(resolve=>{let frames=0;const next=()=>{if(++frames===10)resolve();else requestAnimationFrame(next);};requestAnimationFrame(next);}));
- const duringRefresh=await scroll.evaluate(el=>el.scrollTop);
- releaseRefresh();
- expect(duringRefresh).toBeCloseTo(reading,0);
- if(refreshFails){
-  await expect(page.getByRole('alert').filter({hasText:'Connection unavailable.'})).toBeVisible();
-  await expect(page.locator('.live-response')).toContainText('More arriving text.');
-  await expect(page.getByRole('button',{name:'Stop response',exact:true})).toHaveCount(0);
-  // A later successful foreground refresh can adopt the saved copy.
-  await page.unroute('**/api/data**');
-  await page.route('**/api/data**',route=>route.fulfill({json:state}));
-  await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
- }
- await expect(page.locator('.live-response')).toHaveCount(0);
- await expect(page.locator('.message.assistant').last()).toContainText('More arriving text.');
- await expect.poll(()=>scroll.evaluate(el=>el.scrollTop)).toBeCloseTo(reading,0);
- const samples=await page.evaluate(()=>{cancelAnimationFrame((window as any).readingFrame);return (window as any).readingSamples as number[];});
- expect(Math.max(...samples.map(position=>Math.abs(position-reading)))).toBeLessThan(1);
-});
+  test(`incoming reply stays put when the completion refresh ${refreshFails ? "fails" : "is delayed"}`, async ({
+    page,
+  }) => {
+    const state = await setup(page);
+    const c = {
+      id: randomUUID(),
+      title: "Reading a long reply",
+      version: 1,
+      prompt_id: state.prompts[0].id,
+      model: "qwen/qwen3.8-max-0902",
+      created_at: now,
+      updated_at: now,
+    };
+    state.conversations.push(c);
+    state.messages.push(
+      {
+        id: randomUUID(),
+        conversation_id: c.id,
+        seq: 1,
+        role: "user",
+        content: "An earlier question",
+        generation_id: null,
+        created_at: now,
+      },
+      {
+        id: randomUUID(),
+        conversation_id: c.id,
+        seq: 2,
+        role: "assistant",
+        content: "Earlier context.\n\n".repeat(60),
+        generation_id: null,
+        created_at: now,
+      },
+    );
+    // Deliver real SSE chunks on demand without calling a model or the live database.
+    await page.addInitScript(() => {
+      const originalFetch = window.fetch;
+      (window as any).replyChunk = (event: unknown) => {};
+      window.fetch = async (input, init) => {
+        if (input === "/api/turn")
+          return new Response(
+            new ReadableStream({
+              start(controller) {
+                (window as any).replyChunk = (event: unknown) =>
+                  controller.enqueue(
+                    new TextEncoder().encode("data: " + JSON.stringify(event) + "\n\n"),
+                  );
+                (window as any).replyEnd = () => controller.close();
+              },
+            }),
+            { headers: { "Content-Type": "text/event-stream" } },
+          );
+        return originalFetch(input, init);
+      };
+    });
+    await page.goto("/?chat=" + c.id);
+    const scroll = page.locator(".chat-scroll");
+    await expect(page.getByText("An earlier question", { exact: true })).toBeVisible();
+    await scroll.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    const initial = await scroll.evaluate((el) => el.scrollTop);
+    await page.getByLabel("Message", { exact: true }).fill("Please continue");
+    await page.getByRole("button", { name: "Send message", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Stop response", exact: true })).toBeVisible();
+    const gid = randomUUID();
+    const answer = {
+      id: randomUUID(),
+      conversation_id: c.id,
+      seq: 4,
+      role: "assistant",
+      content: "",
+      generation_id: gid,
+      created_at: now,
+    };
+    state.messages.push(
+      {
+        id: randomUUID(),
+        conversation_id: c.id,
+        seq: 3,
+        role: "user",
+        content: "Please continue",
+        generation_id: null,
+        created_at: now,
+      },
+      answer,
+    );
+    await page.evaluate(
+      ({ gid, version }) => {
+        (window as any).replyChunk({ type: "start", generation_id: gid, version });
+        (window as any).replyChunk({ type: "delta", text: "New response.\n\n".repeat(60) });
+      },
+      { gid, version: c.version },
+    );
+    await expect(page.locator(".live-response")).toContainText("New response.");
+    await expect(page.locator(".message.user").last()).toHaveText(/Please continue/);
+    await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBeCloseTo(initial, 0);
+    // Even scrolling to the bottom manually must not turn automatic following back on.
+    await scroll.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    const manual = await scroll.evaluate((el) => el.scrollTop);
+    await page.evaluate(() =>
+      (window as any).replyChunk({ type: "delta", text: "More arriving text.\n\n".repeat(40) }),
+    );
+    await expect(page.locator(".live-response")).toContainText("More arriving text.");
+    await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBeCloseTo(manual, 0);
+    // Read midway through the new reply, beyond the height of the old history.
+    // A brief removal of the reply would clamp this position to the old bottom.
+    await scroll.evaluate((el) => {
+      el.scrollTop +=
+        el.querySelector(".live-response")!.getBoundingClientRect().top -
+        el.getBoundingClientRect().top +
+        900;
+    });
+    const reading = await scroll.evaluate((el) => el.scrollTop);
+    let releaseRefresh!: () => void;
+    const refreshGate = new Promise<void>((resolve) => {
+      releaseRefresh = resolve;
+    });
+    let refreshRequested = false;
+    await page.route("**/api/data**", async (route) => {
+      refreshRequested = true;
+      await refreshGate;
+      await route.fulfill(
+        refreshFails
+          ? { status: 503, json: { error: "Connection unavailable." } }
+          : { json: state },
+      );
+    });
+    answer.content = "New response.\n\n".repeat(60) + "More arriving text.\n\n".repeat(40);
+    // Sample every rendered frame, including the handoff, to catch transient jumps.
+    await scroll.evaluate((el) => {
+      const samples: number[] = [];
+      (window as any).readingSamples = samples;
+      const sample = () => {
+        samples.push(el.scrollTop);
+        (window as any).readingFrame = requestAnimationFrame(sample);
+      };
+      sample();
+    });
+    await page.evaluate(() => {
+      (window as any).replyChunk({ type: "done" });
+      (window as any).replyEnd();
+    });
+    await expect.poll(() => refreshRequested).toBe(true);
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          let frames = 0;
+          const next = () => {
+            if (++frames === 10) resolve();
+            else requestAnimationFrame(next);
+          };
+          requestAnimationFrame(next);
+        }),
+    );
+    const duringRefresh = await scroll.evaluate((el) => el.scrollTop);
+    releaseRefresh();
+    expect(duringRefresh).toBeCloseTo(reading, 0);
+    if (refreshFails) {
+      await expect(
+        page.getByRole("alert").filter({ hasText: "Connection unavailable." }),
+      ).toBeVisible();
+      await expect(page.locator(".live-response")).toContainText("More arriving text.");
+      await expect(page.getByRole("button", { name: "Stop response", exact: true })).toHaveCount(0);
+      // A later successful foreground refresh can adopt the saved copy.
+      await page.unroute("**/api/data**");
+      await page.route("**/api/data**", (route) => route.fulfill({ json: state }));
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    }
+    await expect(page.locator(".live-response")).toHaveCount(0);
+    await expect(page.locator(".message.assistant").last()).toContainText("More arriving text.");
+    await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBeCloseTo(reading, 0);
+    const samples = await page.evaluate(() => {
+      cancelAnimationFrame((window as any).readingFrame);
+      return (window as any).readingSamples as number[];
+    });
+    expect(Math.max(...samples.map((position) => Math.abs(position - reading)))).toBeLessThan(1);
+  });
 }
