@@ -12,6 +12,14 @@
 .signin-steps{font-size:14px;line-height:1.8;color:#66735f;padding-left:21px;margin:20px 0}.signin-steps li{padding-left:5px;margin:12px 0}.signin-waiting{display:flex;align-items:center;gap:9px;font-size:14px;line-height:1.7;color:var(--green);padding:12px;background:var(--green-light);border-radius:6px}.signin-waiting svg{flex-shrink:0}.signin-resend{display:block;text-align:left;margin-top:10px;font-size:14px}.auth-complete{text-align:center}.auth-complete>svg{color:var(--green)}
 .google-signin{width:100%;min-height:44px;margin-top:12px}.signin-divider{display:flex;align-items:center;gap:12px;margin:18px 0;color:var(--muted);font-size:14px}.signin-divider::before,.signin-divider::after{content:"";height:1px;background:var(--line);flex:1}
 
+.chat-viewport{position:relative;display:flex;flex:1;min-height:0;min-width:0}
+.chat-scroll-content{display:flow-root}
+.chat-jump{position:absolute;left:50%;transform:translateX(-50%);z-index:2;display:grid;place-items:center;width:40px;height:40px;border:1px solid #d7dece;border-radius:50%;background:var(--paper);color:var(--green);box-shadow:0 2px 8px #28443520}
+.chat-jump:hover{background:var(--green-light);border-color:#9cad91}
+.chat-jump-top{top:8px}
+.chat-jump-bottom{bottom:8px}
+@media(max-width:600px){.chat-jump{width:44px;height:44px}}
+
 /* Prompt selection and editing each have a full-width, vertically scrolling screen. */
 .welcome{width:100%;padding-top:28px}
 .welcome h1{font-size:30px;letter-spacing:-.5px;margin:0 0 10px}

@@ -33,6 +33,7 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ChatScroll } from "./chat-scroll";
 import { Markdown } from "./markdown";
 
 type View = "chat" | "prompts" | "prompt-edit" | "settings";
@@ -695,7 +696,7 @@ export default function ChatApp() {
           />
         ) : (
           <>
-            <div className="chat-scroll">
+            <ChatScroll enabled={!!conversation}>
               {!conversation ? (
                 <div className="welcome">
                   <h1>Choose a prompt</h1>
@@ -884,7 +885,7 @@ export default function ChatApp() {
                     )}
                 </div>
               )}
-            </div>
+            </ChatScroll>
             <div className="composer-area">
               <div className="composer">
                 <textarea
