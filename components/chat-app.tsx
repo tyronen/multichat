@@ -33,7 +33,7 @@ import {
   X,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChatScroll } from "./chat-scroll";
+import { ChatScroll, type TurnScroll } from "./chat-scroll";
 import { Markdown } from "./markdown";
 
 type View = "chat" | "prompts" | "prompt-edit" | "settings";
@@ -98,6 +98,7 @@ export default function ChatApp() {
   const [live, setLive] = useState("");
   const [streamModel, setStreamModel] = useState<string>(DEFAULT_MODEL);
   const [generationId, setGenerationId] = useState<string>();
+  const [scrollTurn, setScrollTurn] = useState<TurnScroll>();
   const [dashboard, setDashboard] = useState("https://supabase.com/dashboard");
   const [configured, setConfigured] = useState(true);
   const [editing, setEditing] = useState<string>();
@@ -115,6 +116,12 @@ export default function ChatApp() {
   const conversation = data.conversations.find((c) => c.id === selected);
   const currentPrompt = data.prompts.find((p) => p.id === (conversation?.prompt_id ?? promptId));
   const visibleMessages = data.messages.filter((m) => m.conversation_id === selected);
+  const scrollReply = visibleMessages.find(
+    (m) => m.role === "assistant" && m.generation_id === scrollTurn?.generationId,
+  );
+  const scrollUser = scrollReply
+    ? visibleMessages.filter((m) => m.role === "user" && m.seq < scrollReply.seq).at(-1)
+    : undefined;
   const total = costTotal(data.usage, data.generations, selected);
   const hasActive = !!data.generations.find(
     (g) =>
@@ -264,6 +271,7 @@ export default function ChatApp() {
     setLive("");
     setGenerationId(undefined);
     generationRef.current = undefined;
+    setScrollTurn(undefined);
     void load(id);
     if (!id) setModel(DEFAULT_MODEL);
   }
@@ -326,6 +334,7 @@ export default function ChatApp() {
     setLive("");
     setGenerationId(undefined);
     generationRef.current = undefined;
+    setScrollTurn(undefined);
     try {
       if (!c) {
         if (!currentPrompt) throw new Error("Choose a prompt first.");
@@ -372,10 +381,18 @@ export default function ChatApp() {
           accepted = true;
           generationRef.current = event.generation_id;
           setGenerationId(event.generation_id);
+          setScrollTurn({ generationId: event.generation_id, responseStarted: false });
           setDraft("");
           void load(c!.id);
         }
-        if (event.type === "delta") setLive((s) => s + event.text);
+        if (event.type === "delta") {
+          setLive((s) => s + event.text);
+          if (event.text.trim()) {
+            setScrollTurn((turn) =>
+              turn && !turn.responseStarted ? { ...turn, responseStarted: true } : turn,
+            );
+          }
+        }
         if (event.type === "error") setError(event.message);
       }
     } catch (e) {
@@ -696,7 +713,10 @@ export default function ChatApp() {
           />
         ) : (
           <>
-            <ChatScroll enabled={!!conversation}>
+            <ChatScroll
+              enabled={!!conversation}
+              turn={scrollTurn && { ...scrollTurn, userMessageId: scrollUser?.id }}
+            >
               {!conversation ? (
                 <div className="welcome">
                   <h1>Choose a prompt</h1>
@@ -755,7 +775,16 @@ export default function ChatApp() {
                         ? costTotal(data.usage, data.generations, conversation.id, g.created_at)
                         : null;
                       return (
-                        <article key={m.id} className={"message " + m.role}>
+                        <article
+                          key={m.id}
+                          className={"message " + m.role}
+                          data-message-id={m.id}
+                          data-generation-id={m.generation_id ?? undefined}
+                          data-scroll-reply={
+                            scrollTurn?.responseStarted &&
+                            m.generation_id === scrollTurn.generationId
+                          }
+                        >
                           <div className="message-label">
                             {m.role === "user" ? (
                               <>
@@ -838,7 +867,11 @@ export default function ChatApp() {
                       );
                     })}
                   {(streaming || generationId) && (
-                    <article className="message assistant">
+                    <article
+                      className="message assistant"
+                      data-generation-id={generationId}
+                      data-scroll-reply={scrollTurn?.responseStarted}
+                    >
                       <div className="message-label">
                         <span className="assistant-avatar">
                           <BookOpen size={14} />

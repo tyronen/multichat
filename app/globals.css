@@ -14,6 +14,8 @@
 
 .chat-viewport{position:relative;display:flex;flex:1;min-height:0;min-width:0}
 .chat-scroll-content{display:flow-root}
+/* Keep room for the opening line of a new reply at the top, even before it fills in. */
+.message[data-scroll-reply="true"]{min-height:var(--chat-viewport-height)}
 .chat-jump{position:absolute;left:50%;transform:translateX(-50%);z-index:2;display:grid;place-items:center;width:40px;height:40px;border:1px solid #d7dece;border-radius:50%;background:var(--paper);color:var(--green);box-shadow:0 2px 8px #28443520}
 .chat-jump:hover{background:var(--green-light);border-color:#9cad91}
 .chat-jump-top{top:8px}

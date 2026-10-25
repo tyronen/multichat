@@ -428,7 +428,7 @@ test("all prompts form vertical lists and editing has its own screen", async ({ 
 });
 
 for (const refreshFails of [false, true]) {
-  test(`incoming reply stays put when the completion refresh ${refreshFails ? "fails" : "is delayed"}`, async ({
+  test(`a turn scrolls to the sent text and reply opening, then stays put when refresh ${refreshFails ? "fails" : "is delayed"}`, async ({
     page,
   }) => {
     const state = await setup(page);
@@ -487,10 +487,11 @@ for (const refreshFails of [false, true]) {
     const scroll = page.locator(".chat-scroll");
     await expect(page.getByText("An earlier question", { exact: true })).toBeVisible();
     await scroll.evaluate((el) => {
-      el.scrollTop = el.scrollHeight;
+      el.scrollTop = 100;
     });
     const initial = await scroll.evaluate((el) => el.scrollTop);
-    await page.getByLabel("Message", { exact: true }).fill("Please continue");
+    const userText = "Please continue.\n".repeat(60) + "End of my message.";
+    await page.getByLabel("Message", { exact: true }).fill(userText);
     await page.getByRole("button", { name: "Send message", exact: true }).click();
     await expect(page.getByRole("button", { name: "Stop response", exact: true })).toBeVisible();
     const gid = randomUUID();
@@ -509,7 +510,7 @@ for (const refreshFails of [false, true]) {
         conversation_id: c.id,
         seq: 3,
         role: "user",
-        content: "Please continue",
+        content: userText,
         generation_id: null,
         created_at: now,
       },
@@ -518,13 +519,60 @@ for (const refreshFails of [false, true]) {
     await page.evaluate(
       ({ gid, version }) => {
         (window as any).replyChunk({ type: "start", generation_id: gid, version });
-        (window as any).replyChunk({ type: "delta", text: "New response.\n\n".repeat(60) });
       },
       { gid, version: c.version },
     );
+    const user = page.locator(".message.user .message-content").last();
+    await expect(user).toContainText("End of my message.");
+    const thinking = page.locator(".live-response .thinking");
+    await expect(thinking).toBeInViewport();
+    await expect
+      .poll(() =>
+        thinking.evaluate((el) => {
+          const viewport = el.closest(".chat-scroll")!.getBoundingClientRect();
+          return viewport.bottom - el.getBoundingClientRect().bottom;
+        }),
+      )
+      .toBeCloseTo(16, 0);
+    const userEnd = await user.evaluate((el) => {
+      const viewport = el.closest(".chat-scroll")!.getBoundingClientRect();
+      const bottom = el.getBoundingClientRect().bottom;
+      return bottom > viewport.top && bottom < viewport.bottom;
+    });
+    expect(userEnd).toBe(true);
+    expect(await scroll.evaluate((el) => el.scrollTop)).toBeGreaterThan(initial);
+    const waiting = await scroll.evaluate((el) => el.scrollTop);
+    // Re-rendering while the model is thinking must not repeatedly drag us down.
+    await scroll.evaluate((el) => {
+      el.scrollTop -= 100;
+    });
+    await page.getByLabel("Message", { exact: true }).fill("A note while waiting");
+    await expect(thinking).toHaveText("Thinking…");
+    await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBeCloseTo(waiting - 100, 0);
+    // The very first, short chunk should be readable near the top immediately.
+    await page.evaluate(() =>
+      (window as any).replyChunk({ type: "delta", text: "New response.\n\n" }),
+    );
     await expect(page.locator(".live-response")).toContainText("New response.");
-    await expect(page.locator(".message.user").last()).toHaveText(/Please continue/);
-    await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBeCloseTo(initial, 0);
+    await expect
+      .poll(() =>
+        page
+          .locator(".live-response > p")
+          .first()
+          .evaluate((el) => {
+            return (
+              el.getBoundingClientRect().top -
+              el.closest(".chat-scroll")!.getBoundingClientRect().top
+            );
+          }),
+      )
+      .toBeCloseTo(16, 0);
+    const opening = await scroll.evaluate((el) => el.scrollTop);
+    await page.evaluate(() =>
+      (window as any).replyChunk({ type: "delta", text: "New response.\n\n".repeat(59) }),
+    );
+    await expect(page.locator(".live-response > p")).toHaveCount(60);
+    await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBeCloseTo(opening, 0);
     // Even scrolling to the bottom manually must not turn automatic following back on.
     await scroll.evaluate((el) => {
       el.scrollTop = el.scrollHeight;
@@ -609,3 +657,27 @@ for (const refreshFails of [false, true]) {
     expect(Math.max(...samples.map((position) => Math.abs(position - reading)))).toBeLessThan(1);
   });
 }
+
+test("a fast first reply scrolls to its opening and keeps room below a short answer", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.goto("/");
+  await page.getByLabel("Message", { exact: true }).fill("A long opening message.\n".repeat(60));
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByText("This turn $0.0038", { exact: true })).toBeVisible();
+  const firstLine = page.locator(".message.assistant .message-content > p").first();
+  await expect
+    .poll(() =>
+      firstLine.evaluate((el) => {
+        return (
+          el.getBoundingClientRect().top - el.closest(".chat-scroll")!.getBoundingClientRect().top
+        );
+      }),
+    )
+    .toBeCloseTo(16, 0);
+  const scroll = page.locator(".chat-scroll");
+  const reading = await scroll.evaluate((el) => el.scrollTop);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect.poll(() => scroll.evaluate((el) => el.scrollTop)).toBeCloseTo(reading, 0);
+});
