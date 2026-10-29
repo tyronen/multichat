@@ -249,6 +249,8 @@ A starter message is prefilled when starting a conversation. **Version history â
 
 On a message, choose **Keep through this message** and confirm. It keeps that message and discards everything after it. To regenerate a response, rewind to its preceding user message, optionally change the model or prompt, then choose **Generate a response**. Spending already incurred stays in the totals.
 
+To revise a previous user message, choose its pencil **Edit message** button, change the text, then choose **Save changes**. Saving keeps the revised message and all earlier history, and removes every later user and assistant message from the conversation and future model context. It preserves spending records and does not automatically request another response; choose **Generate a response** when ready. **Cancel** leaves the conversation unchanged. Stop any active response before editing. If another device changes the conversation before you save, the edit is rejected and your draft stays available to copy before reopening the editor.
+
 Use **Stop response** to interrupt generation. Locking the phone, closing the app or losing connectivity can also interrupt it. Reopen the chat to retrieve saved text. Background completion is not guaranteed, and the app never silently repeats a paid call.
 
 ### Costs, backups and settings

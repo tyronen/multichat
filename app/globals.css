@@ -79,3 +79,8 @@
  .page-heading h1{font-size:30px}
  .sidebar{width:min(320px,90vw)}
 }
+.message-editor{display:flex;flex-direction:column;gap:10px}
+.message-editor label{font-weight:500;color:var(--green)}
+.message-editor textarea{width:100%;min-height:130px;max-height:50vh;resize:vertical;border:1px solid var(--line);border-radius:7px;background:var(--white);padding:12px;line-height:1.7;font-size:16px}
+.message-editor p{font-size:14px;color:var(--muted);margin:0}
+.message-editor-actions{display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap}

@@ -26,6 +26,13 @@ export const actionSchema = z.discriminatedUnion("action", [
     title: title.optional(),
   }),
   z.object({ action: z.literal("rewind"), conversation_id: id, version, message_id: id }),
+  z.object({
+    action: z.literal("message_edit"),
+    conversation_id: id,
+    version,
+    message_id: id,
+    content: z.string().trim().min(1).max(100000),
+  }),
   z.object({ action: z.literal("cancel"), generation_id: id }),
 ]);
 export const turnSchema = z

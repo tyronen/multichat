@@ -31,6 +31,7 @@ import {
   Menu,
   MessageSquare,
   PanelLeftClose,
+  Pencil,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -119,6 +120,12 @@ export default function ChatApp() {
   const [dashboard, setDashboard] = useState("https://supabase.com/dashboard");
   const [configured, setConfigured] = useState(true);
   const [editing, setEditing] = useState<string>();
+  const [messageEdit, setMessageEdit] = useState<{
+    id: string;
+    conversationId: string;
+    version: number;
+    content: string;
+  }>();
   const [confirm, setConfirm] = useState<{
     text: string;
     run: () => void;
@@ -222,6 +229,12 @@ export default function ChatApp() {
     if (conversation) setModel(conversation.model);
   }, [conversation?.id, conversation?.model]);
   useEffect(() => {
+    if (messageEdit && !data.messages.some((m) => m.id === messageEdit.id)) {
+      setMessageEdit(undefined);
+      setNotice("That message was removed on another device.");
+    }
+  }, [data.messages, messageEdit]);
+  useEffect(() => {
     const refresh = () => {
       if (document.visibilityState === "visible" && !streamingRef.current)
         void load(selectedRef.current);
@@ -268,8 +281,8 @@ export default function ChatApp() {
       if (reload) await load(selectedRef.current);
       return result;
     } catch (e) {
-      problem(e);
       if (e instanceof RequestError && e.status === 409) await load(selectedRef.current);
+      problem(e);
       throw e;
     } finally {
       setBusy(false);
@@ -281,6 +294,7 @@ export default function ChatApp() {
       return;
     }
     setSelected(id);
+    setMessageEdit(undefined);
     selectedRef.current = id;
     setView("chat");
     setSidebar(false);
@@ -337,7 +351,7 @@ export default function ChatApp() {
     }
   }
   async function send(regenerate = false) {
-    if (streaming || busy || hasActive || (!regenerate && !draft.trim())) return;
+    if (streaming || busy || hasActive || messageEdit || (!regenerate && !draft.trim())) return;
     if (!modelFor(model)) {
       setError("Choose a configured model.");
       return;
@@ -449,6 +463,7 @@ export default function ChatApp() {
       text: "Keep this message and discard everything after it? Spending already incurred will remain in the total.",
       run: () => {
         setConfirm(null);
+        setMessageEdit(undefined);
         controller.current?.abort();
         void mutate({
           action: "rewind",
@@ -459,12 +474,30 @@ export default function ChatApp() {
       },
     });
   }
+  async function saveMessageEdit() {
+    if (!messageEdit || busy || streaming || hasActive) return;
+    try {
+      await mutate({
+        action: "message_edit",
+        conversation_id: messageEdit.conversationId,
+        version: messageEdit.version,
+        message_id: messageEdit.id,
+        content: messageEdit.content,
+      });
+      setMessageEdit(undefined);
+      setScrollTurn(undefined);
+      setNotice("Message updated. Later messages were removed.");
+    } catch {
+      // Keep the edit available when saving fails, including a stale-version conflict.
+    }
+  }
   async function logout() {
     try {
       await request("/api/auth", { action: "logout" });
     } catch {}
     controller.current?.abort();
     setData(EMPTY);
+    setMessageEdit(undefined);
     setDraft("");
     setSelected(undefined);
     setGate("login");
@@ -838,25 +871,95 @@ export default function ChatApp() {
                                 className="icon"
                                 title="Keep through this message"
                                 aria-label="Keep through this message"
+                                disabled={busy}
                                 onClick={() => void rewind(m)}
                               >
                                 <RotateCcw size={14} />
                               </button>
+                              {m.role === "user" && (
+                                <button
+                                  className="icon"
+                                  title="Edit message"
+                                  aria-label="Edit message"
+                                  disabled={busy || streaming || hasActive}
+                                  onClick={() => {
+                                    if (!conversation) return;
+                                    setMessageEdit({
+                                      id: m.id,
+                                      conversationId: conversation.id,
+                                      version: conversation.version,
+                                      content: m.content,
+                                    });
+                                  }}
+                                >
+                                  <Pencil size={14} />
+                                </button>
+                              )}
                             </span>
                           </div>
-                          <div className="message-content">
-                            {m.role === "user" ? (
-                              <p>{m.content}</p>
-                            ) : m.content ? (
-                              <Markdown>{m.content}</Markdown>
-                            ) : (
-                              <span className="muted">
-                                {g?.status === "pending" || g?.status === "streaming"
-                                  ? "Response in progress…"
-                                  : "No response text was saved."}
-                              </span>
-                            )}
-                          </div>
+                          {messageEdit?.id === m.id ? (
+                            <form
+                              className="message-editor"
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                void saveMessageEdit();
+                              }}
+                            >
+                              <label htmlFor="edited-message">Edit message</label>
+                              <textarea
+                                id="edited-message"
+                                autoFocus
+                                rows={5}
+                                maxLength={100000}
+                                value={messageEdit.content}
+                                disabled={busy}
+                                onChange={(e) =>
+                                  setMessageEdit({ ...messageEdit, content: e.target.value })
+                                }
+                                onKeyDown={(e) => {
+                                  if (e.key === "Escape" && !busy) setMessageEdit(undefined);
+                                }}
+                                aria-describedby="message-edit-help"
+                              />
+                              <p id="message-edit-help">
+                                Saving removes all later messages from this conversation and its
+                                context. Spending already incurred stays in the total.
+                              </p>
+                              <div className="message-editor-actions">
+                                <button
+                                  className="secondary"
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => setMessageEdit(undefined)}
+                                >
+                                  Cancel
+                                </button>
+                                <button
+                                  className="primary"
+                                  type="submit"
+                                  disabled={
+                                    busy || streaming || hasActive || !messageEdit.content.trim()
+                                  }
+                                >
+                                  Save changes
+                                </button>
+                              </div>
+                            </form>
+                          ) : (
+                            <div className="message-content">
+                              {m.role === "user" ? (
+                                <p>{m.content}</p>
+                              ) : m.content ? (
+                                <Markdown>{m.content}</Markdown>
+                              ) : (
+                                <span className="muted">
+                                  {g?.status === "pending" || g?.status === "streaming"
+                                    ? "Response in progress…"
+                                    : "No response text was saved."}
+                                </span>
+                              )}
+                            </div>
+                          )}
                           {m.role === "assistant" && (
                             <div className="turn-footer">
                               <span>
@@ -912,7 +1015,7 @@ export default function ChatApp() {
                   {!streaming && visibleMessages.at(-1)?.role === "user" && (
                     <button
                       className="secondary regenerate"
-                      disabled={busy || hasActive}
+                      disabled={busy || hasActive || !!messageEdit}
                       onClick={() => void send(true)}
                     >
                       <RefreshCw size={15} /> Generate a response
@@ -937,7 +1040,7 @@ export default function ChatApp() {
                 </div>
               )}
             </ChatScroll>
-            <div className="composer-area">
+            <div className="composer-area" hidden={!!messageEdit}>
               <div className="composer">
                 <textarea
                   ref={textarea}
@@ -1012,7 +1115,7 @@ export default function ChatApp() {
                       <button
                         className="send"
                         aria-label="Send message"
-                        disabled={busy || !draft.trim() || !currentPrompt}
+                        disabled={busy || !!messageEdit || !draft.trim() || !currentPrompt}
                         onClick={() => void send()}
                       >
                         {busy ? <LoaderCircle size={19} className="spin" /> : <ArrowUp size={21} />}

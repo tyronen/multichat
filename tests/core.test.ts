@@ -4,6 +4,30 @@ import { costTotal, safeCharge, readSSE, inputUpperBound, estimateMaximum } from
 import { actionSchema, backupSchema, turnSchema } from "../lib/validation";
 import type { Usage, Generation } from "../lib/types";
 
+test("message edits require a version, target, and bounded nonempty text", () => {
+  const id = "c9fe8a58-a705-4e72-a34c-8b383c36e739";
+  const edit = {
+    action: "message_edit",
+    conversation_id: id,
+    message_id: id,
+    version: 2,
+    content: " Revised question \n",
+  };
+  const parsed = actionSchema.parse(edit);
+  assert.equal(parsed.action, "message_edit");
+  if (parsed.action === "message_edit") assert.equal(parsed.content, "Revised question");
+  for (const patch of [
+    { content: " \n\t" },
+    { content: "x".repeat(100001) },
+    { content: null },
+    { version: 0 },
+    { version: undefined },
+    { message_id: "invalid" },
+  ]) {
+    assert.equal(actionSchema.safeParse({ ...edit, ...patch }).success, false);
+  }
+});
+
 test("charges survive message removal and pending cost is not zero", () => {
   const usage = [
     {

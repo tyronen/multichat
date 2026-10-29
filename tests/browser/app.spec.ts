@@ -80,10 +80,19 @@ async function setup(page: Page) {
       await route.fulfill({ json: c });
       return;
     }
-    if (body.action === "rewind") {
+    if (body.action === "rewind" || body.action === "message_edit") {
       const msg = state.messages.find((m) => m.id === body.message_id);
-      state.messages = state.messages.filter((m) => m.seq <= msg.seq);
-      state.conversations[0].version++;
+      const c = state.conversations.find((c) => c.id === body.conversation_id);
+      if (body.version !== c.version) {
+        await route.fulfill({
+          status: 409,
+          json: { error: "Conversation changed on another device. Reload and try again." },
+        });
+        return;
+      }
+      if (body.action === "message_edit") msg.content = body.content.trim();
+      state.messages = state.messages.filter((m) => m.conversation_id !== c.id || m.seq <= msg.seq);
+      c.version++;
       await route.fulfill({ json: { ok: true } });
       return;
     }
@@ -144,6 +153,84 @@ async function setup(page: Page) {
   });
   return state;
 }
+
+test("editing a user message cancels safely or drops all later messages while keeping costs", async ({
+  page,
+}, info) => {
+  const state = await setup(page);
+  await page.goto("/");
+  await page.getByLabel("Message", { exact: true }).fill("Original question");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.locator(".message.assistant")).toBeVisible();
+  const c = state.conversations[0];
+  state.messages.push(
+    { ...state.messages[0], id: randomUUID(), seq: 3, content: "Later user message" },
+    { ...state.messages[1], id: randomUUID(), seq: 4, content: "Later assistant message" },
+  );
+  await page.reload();
+  await expect(page.locator(".message")).toHaveCount(4);
+  await expect(
+    page.locator(".message.assistant").getByRole("button", { name: "Edit message", exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "Edit message", exact: true }).first().click();
+  await expect(page.getByRole("textbox", { name: "Edit message", exact: true })).toHaveValue(
+    "Original question",
+  );
+  await page.getByRole("textbox", { name: "Edit message", exact: true }).fill("Cancelled change");
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  expect(state.messages).toHaveLength(4);
+  expect(state.messages[0].content).toBe("Original question");
+
+  await page.getByRole("button", { name: "Edit message", exact: true }).first().click();
+  await page.getByRole("textbox", { name: "Edit message", exact: true }).fill(" \n ");
+  await expect(page.getByRole("button", { name: "Save changes", exact: true })).toBeDisabled();
+  await page
+    .getByRole("textbox", { name: "Edit message", exact: true })
+    .fill("Revised question\nWith more detail.");
+  await page.screenshot({
+    path: `test-results/${info.project.name}-message-edit.png`,
+    fullPage: true,
+  });
+  const turnRequests: unknown[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/turn")) turnRequests.push(request.postDataJSON());
+  });
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(page.locator(".message")).toHaveCount(1);
+  await expect(page.locator(".message.user")).toContainText("Revised question");
+  await expect(
+    page.getByRole("button", { name: "Generate a response", exact: true }),
+  ).toBeVisible();
+  expect(state.messages[0].content).toBe("Revised question\nWith more detail.");
+  expect(state.usage).toHaveLength(1);
+  expect(state.generations).toHaveLength(1);
+  expect(turnRequests).toEqual([]);
+  await page.reload();
+  await expect(page.locator(".message")).toHaveCount(1);
+  await expect(page.locator(".message.user")).toContainText("Revised question");
+  expect(c.version).toBe(3);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("a stale message edit preserves the draft and leaves history intact", async ({ page }) => {
+  const state = await setup(page);
+  await page.goto("/");
+  await page.getByLabel("Message", { exact: true }).fill("Original question");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.locator(".message.assistant")).toBeVisible();
+  await page.getByRole("button", { name: "Edit message", exact: true }).click();
+  await page.getByRole("textbox", { name: "Edit message", exact: true }).fill("My unsaved edit");
+  state.conversations[0].version++;
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(
+    page.getByText("Conversation changed on another device. Reload and try again."),
+  ).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Edit message", exact: true })).toHaveValue(
+    "My unsaved edit",
+  );
+  expect(state.messages).toHaveLength(2);
+  expect(state.messages[0].content).toBe("Original question");
+});
 async function nav(page: Page, name: RegExp) {
   if (await page.getByRole("button", { name: "Open navigation", exact: true }).isVisible())
     await page.getByRole("button", { name: "Open navigation", exact: true }).click();
