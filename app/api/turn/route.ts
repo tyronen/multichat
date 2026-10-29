@@ -3,6 +3,7 @@ import { turnSchema } from "@/lib/validation";
 import { preflight, pricing } from "@/lib/openrouter";
 import { fillMissingTitle, nameConversation } from "@/lib/conversation-title";
 import { readSSE, safeCharge } from "@/lib/core";
+import { reasoningConfig } from "@/lib/models";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -17,7 +18,11 @@ export async function POST(req: Request) {
         503,
       );
     const started = await command(db, "turn_begin", {
-      ...body,
+      conversation_id: body.conversation_id,
+      version: body.version,
+      request_id: body.request_id,
+      model: body.model,
+      content: body.content,
       reserve: process.env.MAX_TURN_USD ?? "0.50",
       daily_budget: process.env.DAILY_BUDGET_USD ?? "5",
       monthly_budget: process.env.MONTHLY_BUDGET_USD ?? "20",
@@ -93,6 +98,7 @@ export async function POST(req: Request) {
             },
             body: JSON.stringify({
               model: body.model,
+              reasoning: reasoningConfig(body.reasoning),
               messages,
               stream: true,
               stream_options: { include_usage: true },

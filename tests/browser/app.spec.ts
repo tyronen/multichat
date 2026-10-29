@@ -150,7 +150,52 @@ async function nav(page: Page, name: RegExp) {
   await page.getByRole("button", { name }).click();
 }
 
-test("maths renders with local fonts and wide equations scroll within the reply", async ({
+test("reasoning is below the model, resets to least, and is sent with each turn", async ({
+  page,
+}) => {
+  await setup(page);
+  await page.goto("/");
+  const model = page.getByRole("combobox", { name: "Model", exact: true });
+  const reasoning = page.getByRole("combobox", { name: "Reasoning", exact: true });
+  await expect(reasoning).toHaveValue("low");
+  const modelBox = await model.boundingBox();
+  const reasoningBox = await reasoning.boundingBox();
+  expect(reasoningBox!.y).toBeGreaterThanOrEqual(modelBox!.y + modelBox!.height);
+  for (const [id, options] of [
+    ["meta/muse-spark-1.3-contributor", ["minimal", "low", "medium", "high", "xhigh", "max"]],
+    ["~deepseek/deepseek-pro-latest", ["none", "low", "high", "max"]],
+    ["xiaomi/mimo-v2.6-pro", ["off", "on"]],
+    ["qwen/qwen3.8-flash", ["off", "on"]],
+    ["~z-ai/glm-flash-latest", ["low", "high", "max"]],
+  ] as const) {
+    await model.selectOption(id);
+    await expect(reasoning.locator("option")).toHaveText([...options]);
+    await expect(reasoning).toHaveValue(options[0]);
+    await reasoning.selectOption(options.at(-1)!);
+  }
+  // Switching away and back must not restore the previous explicit choice.
+  await model.selectOption("~deepseek/deepseek-pro-latest");
+  await expect(reasoning).toHaveValue("none");
+  await model.selectOption("~z-ai/glm-flash-latest");
+  await expect(reasoning).toHaveValue("low");
+  await reasoning.selectOption("high");
+  await page.getByRole("textbox", { name: "Message", exact: true }).fill("Use my selected effort");
+  const turnRequest = page.waitForRequest((request) => request.url().endsWith("/api/turn"));
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  expect((await turnRequest).postDataJSON()).toMatchObject({
+    model: "~z-ai/glm-flash-latest",
+    reasoning: "high",
+  });
+  await expect(page.locator(".message.assistant")).toContainText("A thoughtful answer");
+  await expect(reasoning).toHaveValue("high");
+  // Model updates in an existing conversation also reset to the new least option.
+  await model.selectOption("xiaomi/mimo-v2.6-flash");
+  await expect(reasoning).toHaveValue("off");
+  await expect(model).toBeEnabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("maths renders with local fonts and wide equations scroll without widening the chat", async ({
   page,
 }, info) => {
   const state = await setup(page);
@@ -173,6 +218,8 @@ $$
 ${Array.from({ length: 30 }, (_, i) => `x_{${i}}`).join(" + ")}
 $$
 
+Long inline: $\text{${"a long inline equation ".repeat(20)}}$.
+
 Code: ` +
     "`\\(literal\\)`" +
     String.raw` and invalid $\frac{1}{$.`;
@@ -189,7 +236,7 @@ Code: ` +
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("/?chat=" + c.id);
   const reply = page.locator(".message.assistant .message-content");
-  await expect(reply.locator(".katex")).toHaveCount(4);
+  await expect(reply.locator(".katex")).toHaveCount(5);
   await expect(reply.locator(".katex-display")).toHaveCount(2);
   await expect(reply.locator("code")).toHaveText("\\(literal\\)");
   await expect(reply.locator(".katex-error")).toBeVisible();
@@ -202,6 +249,14 @@ Code: ` +
     ),
   ).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  const chat = page.locator(".chat-scroll");
+  expect(await chat.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const inline = reply.locator("p .katex").last();
+  expect(await inline.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  await inline.evaluate((el) => {
+    el.scrollLeft = 100;
+  });
+  expect(await inline.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
   const wide = reply.locator(".katex-display").last();
   expect(await wide.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   await wide.evaluate((el) => {

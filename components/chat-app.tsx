@@ -1,7 +1,14 @@
 "use client";
 
 import { costTotal, money, readSSE } from "@/lib/core";
-import { DEFAULT_MODEL, modelFor, MODELS, MODEL_PRICE_DESCRIPTION } from "@/lib/models";
+import {
+  DEFAULT_MODEL,
+  modelFor,
+  MODELS,
+  MODEL_PRICE_DESCRIPTION,
+  reasoningOptionsFor,
+  type ReasoningOption,
+} from "@/lib/models";
 import { EMPTY, type Message, type Prompt, type State } from "@/lib/types";
 import {
   ArrowDownToLine,
@@ -87,7 +94,17 @@ export default function ChatApp() {
   const [view, setView] = useState<View>("chat");
   const [selected, setSelected] = useState<string>();
   const [draft, setDraft] = useState("");
-  const [model, setModel] = useState<string>(DEFAULT_MODEL);
+  const [{ model, reasoning }, setModelSettings] = useState(() => ({
+    model: DEFAULT_MODEL,
+    reasoning: reasoningOptionsFor(DEFAULT_MODEL)[0],
+  }));
+  function setModel(value: string) {
+    setModelSettings((current) =>
+      current.model === value
+        ? current
+        : { model: value, reasoning: reasoningOptionsFor(value)[0] },
+    );
+  }
   const [promptId, setPromptId] = useState<string>();
   const [sidebar, setSidebar] = useState(false);
   const [search, setSearch] = useState("");
@@ -361,6 +378,7 @@ export default function ChatApp() {
           version: c!.version,
           request_id: crypto.randomUUID(),
           model,
+          reasoning,
           ...(!regenerate ? { content } : {}),
         }),
       });
@@ -941,24 +959,45 @@ export default function ChatApp() {
                   maxLength={100000}
                 />
                 <div className="composer-toolbar">
-                  <label className="select-label model-select">
-                    <span className="model-dot" />
-                    <select
-                      aria-label="Model"
-                      title={MODEL_PRICE_DESCRIPTION}
-                      value={model}
-                      onChange={(e) => void changeModel(e.target.value)}
-                      disabled={busy || (streaming && !generationId)}
-                    >
-                      {!modelFor(model) && <option value={model}>{model} (unavailable)</option>}
-                      {MODELS.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.name} · ${m.estimatedPricePerMillion.toFixed(2)}/Mtok
-                        </option>
-                      ))}
-                    </select>
-                    <ChevronDown size={13} />
-                  </label>
+                  <div className="model-controls">
+                    <label className="select-label model-select">
+                      <select
+                        aria-label="Model"
+                        title={MODEL_PRICE_DESCRIPTION}
+                        value={model}
+                        onChange={(e) => void changeModel(e.target.value)}
+                        disabled={busy || (streaming && !generationId)}
+                      >
+                        {!modelFor(model) && <option value={model}>{model} (unavailable)</option>}
+                        {MODELS.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name} · ${m.estimatedPricePerMillion.toFixed(2)}/Mtok
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown size={13} />
+                    </label>
+                    <label className="select-label reasoning-select">
+                      <select
+                        aria-label="Reasoning"
+                        value={reasoning}
+                        onChange={(e) =>
+                          setModelSettings((current) => ({
+                            ...current,
+                            reasoning: e.target.value as ReasoningOption,
+                          }))
+                        }
+                        disabled={busy || (streaming && !generationId) || !modelFor(model)}
+                      >
+                        {reasoningOptionsFor(model).map((option) => (
+                          <option key={option} value={option}>
+                            {option}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown size={13} />
+                    </label>
+                  </div>
                   <div className="send-group">
                     <span className="shortcut">⌘ ↵</span>
                     {streaming || hasActive ? (

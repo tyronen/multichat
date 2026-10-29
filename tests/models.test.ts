@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { blendedPricePerMillion, DEFAULT_MODEL, MODELS } from "../lib/models";
+import {
+  blendedPricePerMillion,
+  DEFAULT_MODEL,
+  MODELS,
+  reasoningOptionsFor,
+  reasoningConfig,
+} from "../lib/models";
 import { actionSchema, turnSchema } from "../lib/validation";
 
 test("picker estimate weights cached input and output per million total tokens", () => {
@@ -58,4 +64,65 @@ test("new Flash models pass conversation and turn validation with exact OpenRout
       true,
     );
   }
+});
+
+test("reasoning options start with the least effort and respect mandatory reasoning", () => {
+  assert.deepEqual(reasoningOptionsFor("~z-ai/glm-flash-latest"), ["low", "high", "max"]);
+  assert.deepEqual(reasoningOptionsFor("meta/muse-spark-1.3-contributor"), [
+    "minimal",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max",
+  ]);
+  assert.deepEqual(reasoningOptionsFor("~deepseek/deepseek-pro-latest"), [
+    "none",
+    "low",
+    "high",
+    "max",
+  ]);
+  assert.deepEqual(reasoningOptionsFor("qwen/qwen3.8-max-0902"), [
+    "minimal",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+  ]);
+  for (const id of ["xiaomi/mimo-v2.6-pro", "xiaomi/mimo-v2.6-flash", "qwen/qwen3.8-flash"])
+    assert.deepEqual(reasoningOptionsFor(id), ["off", "on"]);
+  // A model can allow disabling without advertising 'none' as an effort.
+  const optional = MODELS.find((m) => m.id === "moonshotai/kimi-k3")!;
+  const original = optional.reasoningEfforts;
+  try {
+    optional.reasoningEfforts = ["high", "low"];
+    assert.deepEqual(reasoningOptionsFor(optional.id), ["none", "low", "high"]);
+  } finally {
+    optional.reasoningEfforts = original;
+  }
+  assert.deepEqual(reasoningOptionsFor("unknown/model"), []);
+});
+
+test("turn validation rejects unsupported reasoning and defaults to the least option", () => {
+  const id = "c9fe8a58-a705-4e72-a34c-8b383c36e739";
+  const turn = { conversation_id: id, version: 1, request_id: id, content: "Hello" };
+  for (const model of MODELS) {
+    const options = reasoningOptionsFor(model.id);
+    assert.equal(turnSchema.parse({ ...turn, model: model.id }).reasoning, options[0]);
+    for (const reasoning of options)
+      assert.equal(turnSchema.safeParse({ ...turn, model: model.id, reasoning }).success, true);
+    for (const reasoning of ["none", "off", "on", "medium", "ultra", { enabled: false }]) {
+      if (!options.some((option) => option === reasoning))
+        assert.equal(turnSchema.safeParse({ ...turn, model: model.id, reasoning }).success, false);
+    }
+  }
+});
+
+test("OpenRouter reasoning config distinguishes disabling, enabling and explicit effort", () => {
+  assert.deepEqual(reasoningConfig("none"), { enabled: false });
+  assert.deepEqual(reasoningConfig("off"), { enabled: false });
+  assert.deepEqual(reasoningConfig("on"), { enabled: true });
+  assert.deepEqual(reasoningConfig("minimal"), { effort: "minimal" });
+  assert.deepEqual(reasoningConfig("high"), { effort: "high" });
+  assert.deepEqual(reasoningConfig("max"), { effort: "max" });
 });

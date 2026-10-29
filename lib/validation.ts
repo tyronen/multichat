@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { modelFor } from "./models";
+import { modelFor, REASONING_OPTIONS, reasoningOptionsFor } from "./models";
 const id = z.uuid();
 const version = z.number().int().positive();
 const title = z.string().trim().min(1).max(120);
@@ -28,13 +28,27 @@ export const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("rewind"), conversation_id: id, version, message_id: id }),
   z.object({ action: z.literal("cancel"), generation_id: id }),
 ]);
-export const turnSchema = z.object({
-  conversation_id: id,
-  version,
-  request_id: id,
-  model,
-  content: z.string().trim().min(1).max(100000).optional(),
-});
+export const turnSchema = z
+  .object({
+    conversation_id: id,
+    version,
+    request_id: id,
+    model,
+    reasoning: z.enum(REASONING_OPTIONS).optional(),
+    content: z.string().trim().min(1).max(100000).optional(),
+  })
+  .superRefine((turn, ctx) => {
+    if (turn.reasoning !== undefined && !reasoningOptionsFor(turn.model).includes(turn.reasoning))
+      ctx.addIssue({
+        code: "custom",
+        path: ["reasoning"],
+        message: "Choose a supported reasoning option for this model.",
+      });
+  })
+  .transform((turn) => ({
+    ...turn,
+    reasoning: turn.reasoning ?? reasoningOptionsFor(turn.model)[0],
+  }));
 const time = z.iso.datetime({ offset: true });
 const money = z
   .string()
