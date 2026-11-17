@@ -120,7 +120,7 @@ try{
   const pending=await context.request.post(app+'/api/auth/handoff',{headers:{Origin:app},data:{}});
   assert.deepEqual(await pending.json(),{status:'pending',method:'google'});
   await popup.getByRole('button',{name:'Approve sign-in',exact:true}).click();await popup.waitForURL('**/auth/complete');
-  await page.bringToFront();await page.getByRole('heading',{name:/Where shall we/}).waitFor();
+  await page.bringToFront();await page.getByRole('heading',{name:'Choose a prompt',exact:true}).waitFor();
   assert.equal((await context.request.get(app+'/api/data')).status(),200);assert.equal(emailsSent,before,'Google sign-in must not send email');
   await context.request.post(app+'/api/auth',{headers:{Origin:app},data:{action:'logout'}});await context.close();
  }
@@ -129,7 +129,7 @@ try{
  await samePage.addInitScript(()=>{window.open=()=>null;});await samePage.goto(app);
  await samePage.getByRole('button',{name:'Continue with Google',exact:true}).click();await samePage.waitForURL('**/auth/approve');
  await samePage.getByRole('button',{name:'Approve sign-in',exact:true}).click();await samePage.waitForURL('**/auth/complete');
- await samePage.getByRole('link',{name:'Open MultiChat',exact:true}).click();await samePage.getByRole('heading',{name:/Where shall we/}).waitFor();
+ await samePage.getByRole('link',{name:'Open MultiChat',exact:true}).click();await samePage.getByRole('heading',{name:'Choose a prompt',exact:true}).waitFor();
  assert.equal((await sameWindow.request.get(app+'/api/data')).status(),200);assert.equal(emailsSent,beforeFallback);
  await sameWindow.request.post(app+'/api/auth',{headers:{Origin:app},data:{action:'logout'}});await sameWindow.close();
  // A different Google account must never be handed a session for this app.

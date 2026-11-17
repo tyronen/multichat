@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  experimental: { agentUpgrade: "security" },
   poweredByHeader: false,
   distDir: process.env.MULTICHAT_TEST_BUILD_DIR ?? ".next",
   turbopack: { root: process.cwd() },
