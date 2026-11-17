@@ -24,14 +24,14 @@ begin
  perform public.pc_command('checkpoint',jsonb_build_object('generation_id',t->>'generation_id','content','Late result'));
  state:=public.pc_command('state',jsonb_build_object('conversation_id',c->>'id'));
  if jsonb_array_length(state->'messages')<>1 then raise exception 'Late result recreated deleted content';end if;
- t2:=public.pc_command('turn_begin',jsonb_build_object('conversation_id',c->>'id','version',3,'model','qwen/qwen3.8-max-0902','request_id',gen_random_uuid(),'reserve','0.5','daily_budget','5','monthly_budget','20'));
+ t2:=public.pc_command('turn_begin',jsonb_build_object('conversation_id',c->>'id','version',3,'model','qwen/qwen4-max','request_id',gen_random_uuid(),'reserve','0.5','daily_budget','5','monthly_budget','20'));
  if t2->>'instructions'<>'New live instructions' then raise exception 'Next turn missed live prompt edit';end if;
  perform public.pc_command('finish',jsonb_build_object('generation_id',t2->>'generation_id','status','completed','content','Second answer','cost','0.01'));
  begin
  perform public.pc_command('prompt_save',jsonb_build_object('id',p->>'id','version',1,'title','Stale','instructions','bad','starter',''));
  raise exception 'Stale edit accepted';exception when serialization_failure then null;end;
  begin
- perform public.pc_command('turn_begin',jsonb_build_object('conversation_id',c->>'id','version',4,'model','qwen/qwen3.8-max-0902','content','Overspend','request_id',gen_random_uuid(),'reserve','0.5','daily_budget','0.1','monthly_budget','20'));
+ perform public.pc_command('turn_begin',jsonb_build_object('conversation_id',c->>'id','version',4,'model','qwen/qwen4-max','content','Overspend','request_id',gen_random_uuid(),'reserve','0.5','daily_budget','0.1','monthly_budget','20'));
  raise exception 'Budget not enforced';exception when raise_exception then if sqlerrm not like 'Daily spending limit%' then raise;end if;end;
  exported:=public.pc_command('export');
  perform public.pc_command('import',exported);

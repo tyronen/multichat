@@ -41,13 +41,23 @@ test("picker sorts by blended cost and defaults to the cheapest model", () => {
   );
 });
 
-test("new Flash models pass conversation and turn validation with exact OpenRouter IDs", () => {
+test("added models pass conversation and turn validation with exact OpenRouter IDs", () => {
   const id = "c9fe8a58-a705-4e72-a34c-8b383c36e739";
   for (const model of [
     "xiaomi/mimo-v2.6-flash",
     "~z-ai/glm-flash-latest",
     "~deepseek/deepseek-flash-latest",
     "qwen/qwen3.8-flash",
+    "moonshotai/kimi-k3.1-pro",
+    "meta/muse-spark-1.3",
+    "meta/muse-ember",
+    "qwen/qwen4-max",
+    "google/gemini-4-carbon",
+    "google/gemini-4-hydrogen",
+    "~openai/gpt-sol-latest",
+    "~openai/gpt-terra-latest",
+    "~openai/gpt-luna-latest",
+    "~anthropic/claude-haiku-latest",
   ]) {
     assert.equal(
       actionSchema.safeParse({ action: "conversation_create", prompt_id: id, model }).success,
@@ -66,9 +76,33 @@ test("new Flash models pass conversation and turn validation with exact OpenRout
   }
 });
 
+test("replaced models cannot start new conversations or turns", () => {
+  const id = "c9fe8a58-a705-4e72-a34c-8b383c36e739";
+  for (const model of [
+    "meta/muse-spark-1.3-contributor",
+    "qwen/qwen3.8-max-0902",
+    "google/gemini-3.8-flash",
+  ]) {
+    assert.equal(
+      actionSchema.safeParse({ action: "conversation_create", prompt_id: id, model }).success,
+      false,
+    );
+    assert.equal(
+      turnSchema.safeParse({
+        conversation_id: id,
+        version: 1,
+        request_id: id,
+        model,
+        content: "Hello",
+      }).success,
+      false,
+    );
+  }
+});
+
 test("reasoning options start with the least effort and respect mandatory reasoning", () => {
   assert.deepEqual(reasoningOptionsFor("~z-ai/glm-flash-latest"), ["low", "high", "max"]);
-  assert.deepEqual(reasoningOptionsFor("meta/muse-spark-1.3-contributor"), [
+  assert.deepEqual(reasoningOptionsFor("meta/muse-spark-1.3"), [
     "minimal",
     "low",
     "medium",
@@ -82,13 +116,8 @@ test("reasoning options start with the least effort and respect mandatory reason
     "high",
     "max",
   ]);
-  assert.deepEqual(reasoningOptionsFor("qwen/qwen3.8-max-0902"), [
-    "minimal",
-    "low",
-    "medium",
-    "high",
-    "xhigh",
-  ]);
+  assert.deepEqual(reasoningOptionsFor("moonshotai/kimi-k3.1-pro"), ["none", "low", "high", "max"]);
+  assert.deepEqual(reasoningOptionsFor("qwen/qwen4-max"), ["none", "low", "high", "xhigh"]);
   for (const id of ["xiaomi/mimo-v2.6-pro", "xiaomi/mimo-v2.6-flash", "qwen/qwen3.8-flash"])
     assert.deepEqual(reasoningOptionsFor(id), ["off", "on"]);
   // A model can allow disabling without advertising 'none' as an effort.

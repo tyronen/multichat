@@ -123,7 +123,7 @@ Google authentication or an email link may open in another browser while the use
 - **Costs:** OpenRouter's reported charge is authoritative. Unknown cost is `null`/pending, not zero. Use `decimal.js` and Postgres numeric values. Pending costs reserve budget; imported historical costs count too.
 - **Concurrency:** expected versions reject stale edits; request IDs deduplicate starts. Do not replace these with client-only checks.
 - **Privacy:** authenticate the owner server-side and in SQL. No service-role key is needed by the running app. Keep secrets out of public variables, client bundles, logs and errors. Keep mutation origin checks and private/no-store responses.
-- **Provider data collection:** the owner approved `data_collection: 'allow'` only for the exact `meta/muse-spark-1.3-contributor` chat model, whose prompts/outputs Meta may use for product improvement. All other chat models and title requests use `'deny'`. Do not broaden the exception to a provider or model family.
+- **Provider data collection:** all chat models and title requests use `data_collection: 'deny'`. Muse Spark 1.3 Contributor and its former exact-model exception were removed on 16 November 2026; do not reintroduce or broaden that exception.
 - **PWA:** the service worker caches only icons and the offline page. API/auth responses and personalised HTML are never cached. Chats/drafts are not persisted in browser storage; font size is. A selected chat is remembered in the URL.
 
 ## Where to investigate

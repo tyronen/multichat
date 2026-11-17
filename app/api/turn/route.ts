@@ -127,8 +127,7 @@ export async function POST(req: Request) {
               provider: {
                 allow_fallbacks: true,
                 require_parameters: true,
-                data_collection:
-                  body.model === "meta/muse-spark-1.3-contributor" ? "allow" : "deny",
+                data_collection: "deny",
                 max_price: {
                   prompt: Number(config.rates.prompt) * 1e6,
                   completion: Number(config.rates.completion) * 1e6,

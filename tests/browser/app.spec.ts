@@ -249,8 +249,17 @@ test("reasoning is below the model, resets to least, and is sent with each turn"
   const reasoningBox = await reasoning.boundingBox();
   expect(reasoningBox!.y).toBeGreaterThanOrEqual(modelBox!.y + modelBox!.height);
   for (const [id, options] of [
-    ["meta/muse-spark-1.3-contributor", ["minimal", "low", "medium", "high", "xhigh", "max"]],
+    ["meta/muse-spark-1.3", ["minimal", "low", "medium", "high", "xhigh", "max"]],
+    ["meta/muse-ember", ["minimal", "low", "medium", "high", "xhigh", "max"]],
+    ["qwen/qwen4-max", ["none", "low", "high", "xhigh"]],
+    ["google/gemini-4-carbon", ["low", "medium", "high"]],
+    ["google/gemini-4-hydrogen", ["low", "medium", "high", "xhigh"]],
+    ["~openai/gpt-sol-latest", ["low", "medium", "high", "xhigh", "max"]],
+    ["~openai/gpt-terra-latest", ["none", "low", "medium", "high", "xhigh", "max"]],
+    ["~openai/gpt-luna-latest", ["none", "low", "medium", "high", "xhigh", "max"]],
+    ["~anthropic/claude-haiku-latest", ["none", "low", "medium", "high", "xhigh", "max"]],
     ["~deepseek/deepseek-pro-latest", ["none", "low", "high", "max"]],
+    ["moonshotai/kimi-k3.1-pro", ["none", "low", "high", "max"]],
     ["xiaomi/mimo-v2.6-pro", ["off", "on"]],
     ["qwen/qwen3.8-flash", ["off", "on"]],
     ["~z-ai/glm-flash-latest", ["low", "high", "max"]],
@@ -400,8 +409,8 @@ test("prompt edits, model switching, conversation costs, and rewind", async ({ p
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(page.getByText("This turn $0.0038", { exact: true })).toBeVisible();
   await expect(page.getByText("Conversation so far $0.0038", { exact: true })).toBeVisible();
-  await page.getByLabel("Model", { exact: true }).selectOption("qwen/qwen3.8-max-0902");
-  await expect(page.getByLabel("Model", { exact: true })).toHaveValue("qwen/qwen3.8-max-0902");
+  await page.getByLabel("Model", { exact: true }).selectOption("qwen/qwen4-max");
+  await expect(page.getByLabel("Model", { exact: true })).toHaveValue("qwen/qwen4-max");
   await page.getByRole("button", { name: "Edit live prompt", exact: true }).click();
   await expect(
     page.getByText("Used by 1 conversation. Saving applies to their next turns."),
@@ -579,7 +588,7 @@ for (const refreshFails of [false, true]) {
       title: "Reading a long reply",
       version: 1,
       prompt_id: state.prompts[0].id,
-      model: "qwen/qwen3.8-max-0902",
+      model: "qwen/qwen4-max",
       created_at: now,
       updated_at: now,
     };
