@@ -1,11 +1,11 @@
-import test from "node:test";
 import assert from "node:assert/strict";
+import test from "node:test";
 import {
   blendedPricePerMillion,
   DEFAULT_MODEL,
   MODELS,
-  reasoningOptionsFor,
   reasoningConfig,
+  reasoningOptionsFor,
 } from "../lib/models";
 import { actionSchema, turnSchema } from "../lib/validation";
 
@@ -29,7 +29,7 @@ test("picker estimate weights cached input and output per million total tokens",
 test("picker sorts by blended cost and defaults to the cheapest model", () => {
   assert.equal(DEFAULT_MODEL, MODELS[0].id);
   assert.equal(MODELS[0].id, "~z-ai/glm-flash-latest");
-  assert.equal(MODELS[0].estimatedPricePerMillion.toFixed(3), "0.055");
+  assert.equal(MODELS[0].estimatedPricePerMillion.toFixed(3), "0.044");
   assert.equal(new Set(MODELS.map((m) => m.id)).size, MODELS.length);
   assert.ok(
     MODELS.every(
@@ -52,7 +52,7 @@ test("added models pass conversation and turn validation with exact OpenRouter I
     "meta/muse-spark-1.3",
     "meta/muse-ember",
     "qwen/qwen4-max",
-    "google/gemini-4-carbon",
+    "google/gemini-3.8-flash",
     "google/gemini-4-hydrogen",
     "~openai/gpt-sol-latest",
     "~openai/gpt-terra-latest",
@@ -81,7 +81,8 @@ test("replaced models cannot start new conversations or turns", () => {
   for (const model of [
     "meta/muse-spark-1.3-contributor",
     "qwen/qwen3.8-max-0902",
-    "google/gemini-3.8-flash",
+    "moonshotai/kimi-k3",
+    "google/gemini-4-argon",
   ]) {
     assert.equal(
       actionSchema.safeParse({ action: "conversation_create", prompt_id: id, model }).success,
@@ -118,10 +119,11 @@ test("reasoning options start with the least effort and respect mandatory reason
   ]);
   assert.deepEqual(reasoningOptionsFor("moonshotai/kimi-k3.1-pro"), ["none", "low", "high", "max"]);
   assert.deepEqual(reasoningOptionsFor("qwen/qwen4-max"), ["none", "low", "high", "xhigh"]);
+  assert.deepEqual(reasoningOptionsFor("google/gemini-3.8-flash"), ["low", "medium", "high"]);
   for (const id of ["xiaomi/mimo-v2.6-pro", "xiaomi/mimo-v2.6-flash", "qwen/qwen3.8-flash"])
     assert.deepEqual(reasoningOptionsFor(id), ["off", "on"]);
   // A model can allow disabling without advertising 'none' as an effort.
-  const optional = MODELS.find((m) => m.id === "moonshotai/kimi-k3")!;
+  const optional = MODELS.find((m) => m.id === "moonshotai/kimi-k3.1-pro")!;
   const original = optional.reasoningEfforts;
   try {
     optional.reasoningEfforts = ["high", "low"];

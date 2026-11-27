@@ -1,8 +1,7 @@
 import Decimal from "decimal.js";
 
 // Checked-in USD per million token rates from https://openrouter.ai/api/v1/models.
-// Catalogue checked 2026-10-20; Kimi K3.1 Pro added/checked 2026-10-29.
-// Requested replacements/additions checked 2026-11-16.
+// Catalogue checked 2026-11-26.
 // Base advertised rates, excluding tool/cache-write fees.
 // The server independently checks live pricing before each paid request.
 // Keep OpenRouter's leading '~' on family aliases so they track the latest model.
@@ -52,10 +51,11 @@ export function blendedPricePerMillion(prices: TokenPrices) {
 }
 
 export const MODEL_PRICE_DESCRIPTION =
-  "Estimated USD per million total input + output tokens: 3.48:1 input/output ratio, 53.9% input cache hits. Prices checked 20 October 2026 (Kimi K3.1 Pro: 29 October; November additions/replacements: 16 November); excludes tool and cache-write fees. Actual charges vary by provider, context and time.";
+  "Estimated USD per million total input + output tokens: 3.48:1 input/output ratio, 53.9% input cache hits. Prices checked 26 November 2026, excluding tool and cache-write fees. Actual charges vary by provider, context and time.";
 
 // Reasoning metadata checked 29 October 2026 at https://openrouter.ai/api/v1/models.
-// Requested replacements/additions checked 16 November 2026.
+// November additions and replacements checked 16 November 2026.
+// Gemini 3.8 Flash and Gemini 4 Neon checked 26 November 2026.
 // Preserve OpenRouter's supported_efforts order and default_effort values.
 // An empty list/null default means no discrete efforts are advertised, not no reasoning.
 // Family aliases can change capabilities when their target model changes.
@@ -68,8 +68,8 @@ const MODEL_DEFINITIONS: ModelDefinition[] = [
     reasoningMandatory: true,
     reasoningEfforts: ["max", "high", "low"],
     defaultReasoningEffort: "max",
-    inputPricePerMillion: 0.079,
-    cachedInputPricePerMillion: 0.055,
+    inputPricePerMillion: 0.0699,
+    cachedInputPricePerMillion: 0.0689,
     outputPricePerMillion: 1.4,
     maxOutput: 8192,
     context: 1048576,
@@ -96,23 +96,9 @@ const MODEL_DEFINITIONS: ModelDefinition[] = [
     reasoningMandatory: false,
     reasoningEfforts: ["max", "high", "low", "none"],
     defaultReasoningEffort: "high",
-    inputPricePerMillion: 0.1307,
-    cachedInputPricePerMillion: 0.13,
-    outputPricePerMillion: 8,
-    maxOutput: 8192,
-    context: 1048576,
-  },
-  {
-    id: "moonshotai/kimi-k3",
-    name: "Kimi K3",
-    provider: "MoonshotAI",
-    description: "Multimodal reasoning and knowledge work",
-    reasoningMandatory: false,
-    reasoningEfforts: ["max", "high", "low", "none"],
-    defaultReasoningEffort: "max",
-    inputPricePerMillion: 0.239,
-    cachedInputPricePerMillion: 0.21,
-    outputPricePerMillion: 11.936,
+    inputPricePerMillion: 0.111,
+    cachedInputPricePerMillion: 0.097,
+    outputPricePerMillion: 4.44,
     maxOutput: 8192,
     context: 1048576,
   },
@@ -124,9 +110,9 @@ const MODEL_DEFINITIONS: ModelDefinition[] = [
     reasoningMandatory: false,
     reasoningEfforts: ["max", "high", "low", "none"],
     defaultReasoningEffort: "max",
-    inputPricePerMillion: 2,
+    inputPricePerMillion: 0.2403,
     cachedInputPricePerMillion: 0.2,
-    outputPricePerMillion: 10,
+    outputPricePerMillion: 8.4023,
     maxOutput: 8192,
     context: 1048576,
   },
@@ -143,6 +129,20 @@ const MODEL_DEFINITIONS: ModelDefinition[] = [
     outputPricePerMillion: 0.87,
     maxOutput: 8192,
     context: 1050000,
+  },
+  {
+    id: "google/gemini-3.8-flash",
+    name: "Gemini 3.8 Flash",
+    provider: "Google",
+    description: "Fast reasoning and software engineering",
+    reasoningMandatory: true,
+    reasoningEfforts: ["high", "medium", "low"],
+    defaultReasoningEffort: "medium",
+    inputPricePerMillion: 0.825,
+    cachedInputPricePerMillion: 0.0825,
+    outputPricePerMillion: 4.125,
+    maxOutput: 8192,
+    context: 1048576,
   },
   {
     id: "google/gemini-4-hydrogen",
@@ -201,20 +201,6 @@ const MODEL_DEFINITIONS: ModelDefinition[] = [
     context: 1000000,
   },
   {
-    id: "google/gemini-4-argon",
-    name: "Gemini 4 Argon",
-    provider: "Google",
-    description: "Flagship reasoning and software engineering",
-    reasoningMandatory: true,
-    reasoningEfforts: ["high", "medium", "low"],
-    defaultReasoningEffort: "medium",
-    inputPricePerMillion: 2,
-    cachedInputPricePerMillion: 0.1,
-    outputPricePerMillion: 10,
-    maxOutput: 8192,
-    context: 1048576,
-  },
-  {
     id: "xiaomi/mimo-v2.6-flash",
     name: "MiMo v2.6 Flash",
     provider: "Xiaomi",
@@ -236,9 +222,9 @@ const MODEL_DEFINITIONS: ModelDefinition[] = [
     reasoningMandatory: true,
     reasoningEfforts: ["max", "high", "low"],
     defaultReasoningEffort: "max",
-    inputPricePerMillion: 0.048,
-    cachedInputPricePerMillion: 0.006,
-    outputPricePerMillion: 0.16,
+    inputPricePerMillion: 0.0356,
+    cachedInputPricePerMillion: 0.03,
+    outputPricePerMillion: 0.0815,
     maxOutput: 8192,
     context: 1048576,
   },
@@ -250,8 +236,8 @@ const MODEL_DEFINITIONS: ModelDefinition[] = [
     reasoningMandatory: false,
     reasoningEfforts: ["max", "high", "low", "none"],
     defaultReasoningEffort: "high",
-    inputPricePerMillion: 0.07,
-    cachedInputPricePerMillion: 0.008,
+    inputPricePerMillion: 0.036,
+    cachedInputPricePerMillion: 0.01,
     outputPricePerMillion: 0.5,
     maxOutput: 8192,
     context: 1048576,
@@ -267,20 +253,6 @@ const MODEL_DEFINITIONS: ModelDefinition[] = [
     inputPricePerMillion: 0.1,
     cachedInputPricePerMillion: 0.004,
     outputPricePerMillion: 0.5,
-    maxOutput: 8192,
-    context: 1048576,
-  },
-  {
-    id: "google/gemini-4-carbon",
-    name: "Gemini 4 Carbon",
-    provider: "Google",
-    description: "Frontier reasoning, coding and agent workflows",
-    reasoningMandatory: true,
-    reasoningEfforts: ["high", "medium", "low"],
-    defaultReasoningEffort: "medium",
-    inputPricePerMillion: 2.0,
-    cachedInputPricePerMillion: 0.1,
-    outputPricePerMillion: 10.0,
     maxOutput: 8192,
     context: 1048576,
   },

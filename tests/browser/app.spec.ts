@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 const now = "2026-10-17T12:00:00.000Z";
 function fixture() {
@@ -252,7 +252,7 @@ test("reasoning is below the model, resets to least, and is sent with each turn"
     ["meta/muse-spark-1.3", ["minimal", "low", "medium", "high", "xhigh", "max"]],
     ["meta/muse-ember", ["minimal", "low", "medium", "high", "xhigh", "max"]],
     ["qwen/qwen4-max", ["none", "low", "high", "xhigh"]],
-    ["google/gemini-4-carbon", ["low", "medium", "high"]],
+    ["google/gemini-3.8-flash", ["low", "medium", "high"]],
     ["google/gemini-4-hydrogen", ["low", "medium", "high", "xhigh"]],
     ["~openai/gpt-sol-latest", ["low", "medium", "high", "xhigh", "max"]],
     ["~openai/gpt-terra-latest", ["none", "low", "medium", "high", "xhigh", "max"]],
@@ -389,7 +389,11 @@ test("prompt edits, model switching, conversation costs, and rewind", async ({ p
   await expect(page.getByRole("heading", { name: "Choose a prompt" })).toBeVisible();
   const picker = page.getByLabel("Model", { exact: true });
   await expect(picker).toHaveValue("~z-ai/glm-flash-latest");
-  await expect(picker.locator("option").first()).toHaveText("GLM Flash Latest · $0.06/Mtok");
+  await expect(picker.locator("option").first()).toHaveText("GLM Flash Latest · $0.04/Mtok");
+  await expect(picker.locator('option[value="google/gemini-3.8-flash"]')).toHaveText(
+    "Gemini 3.8 Flash · $1.25/Mtok",
+  );
+  await expect(picker.locator('option[value="google/gemini-4-argon"]')).toHaveCount(0);
   await expect(picker).toHaveAttribute(
     "title",
     /3\.48:1 input\/output ratio, 53\.9% input cache hits/,
