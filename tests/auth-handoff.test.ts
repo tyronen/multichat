@@ -9,8 +9,8 @@ import {
   proofHash,
   sealHandoff,
   validAttempt,
-} from "../lib/auth-handoff-crypto";
-import { pkceHandoffClient } from "../lib/auth-handoff-client";
+} from "../lib/auth/handoff-crypto";
+import { pkceHandoffClient } from "../lib/auth/pkce-client";
 
 test("handoff encryption is authenticated, bound to one attempt, and contains no plaintext tokens", () => {
   const key = randomBytes(32).toString("base64url"),

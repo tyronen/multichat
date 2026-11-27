@@ -187,6 +187,8 @@ vercel deploy --prod
 
 For later code-only deployments, run the relevant checks and `vercel deploy --prod` from the already-linked project. Rerun `configure-vercel.mjs` when environment values change, not on every session. Verify the CLI is linked to `multichat` under `tyronenicholas-7726s-projects`; do not create another project for an ordinary update.
 
+For the recovery and prompt version update, apply [the migration](supabase/migrations/20261127111131_recovery_queries_and_prompt_versions.sql) before deploying. The updated app uses its charge lookup and title-context commands.
+
 The configuration script reads `.env.local`, uploads only the allowlisted app variables to **Production**, and marks the OpenRouter key and handoff secret sensitive. It passes values through stdin and prints variable names only. Fill every variable in the example, including the handoff secret. It does not configure Preview/Development or upload unrelated Vercel credentials.
 
 Once you know the production URL, ensure the Supabase Site URL and callbacks match it. Changing a domain requires updating those settings. Environment changes require another deployment to take effect. Keep preview deployments isolated from production secrets and data.
@@ -227,9 +229,9 @@ The request lasts ten minutes and survives an app reload. The email browser is o
 
 Choose a prompt from the vertical list, write a message and tap Send. On Mac, **⌘ Enter** sends; **Ctrl Enter** also works. **New conversation** starts a separate chat. Select a model in the composer to change the next response; older responses keep their model attribution.
 
-The **Reasoning** dropdown below the model lists its supported efforts from least to most. It starts at the least option and resets whenever the model changes. Models with optional reasoning include **none**; models without effort levels show **off** and **on**. Mandatory reasoning models cannot be switched off. Your selection applies to upcoming responses, including regeneration, and stays selected while you keep using the same model. This setting is held in memory and resets on page reload. Capabilities are a checked-in OpenRouter snapshot in `lib/models.ts`, checked **29 October 2026**, with the November additions and replacements checked **16 November 2026** and Gemini 3.8 Flash and Gemini 4 Neon checked **26 November 2026**.
+The **Reasoning** dropdown below the model lists its supported efforts from least to most. It starts at the least option and resets whenever the model changes. Models with optional reasoning include **none**; models without effort levels show **off** and **on**. Mandatory reasoning models cannot be switched off. Your selection applies to upcoming responses, including regeneration, and stays selected while you keep using the same model. This setting is held in memory and resets on page reload. Capabilities are a checked-in OpenRouter snapshot in `lib/models.ts`, checked **29 October 2026**, with the November additions and replacements checked **16 November 2026** and Gemini 3.8 Flash checked **26 November 2026**.
 
-The configured list includes GLM Latest, GLM Flash Latest, Muse Spark 1.3, DeepSeek Pro Latest, DeepSeek Flash Latest, Kimi K3.1 Pro, MiMo v2.6 Pro, MiMo v2.6 Flash, Gemini 3.8 Flash, Gemini 4 Hydrogen, Qwen4 Max, Qwen 3.8 Flash, Claude Sonnet Latest, Muse Ember, Gemini 4 Carbon, GPT Sol Latest, GPT Terra Latest, GPT Luna Latest, and Claude Haiku Latest. New chats default to the cheapest model by the picker's blended estimate (currently GLM Flash Latest). Edit [lib/models.ts](lib/models.ts) and redeploy to change the list.
+The configured list includes GLM Latest, GLM Flash Latest, Muse Spark 1.3, DeepSeek Pro Latest, DeepSeek Flash Latest, Kimi K3.1 Pro, MiMo v2.6 Pro, MiMo v2.6 Flash, Gemini 3.8 Flash, Gemini 4 Hydrogen, Qwen4 Max, Qwen 3.8 Flash, Claude Sonnet Latest, Muse Ember, GPT Sol Latest, GPT Terra Latest, GPT Luna Latest, and Claude Haiku Latest. New chats default to the cheapest model by the picker's blended estimate (currently GLM Flash Latest). Edit [lib/models.ts](lib/models.ts) and redeploy to change the list.
 
 The picker is sorted by estimated USD per million **total input + output tokens**, using a **3.48:1 input/output token ratio** and **53.9% input cache hit rate**. The estimate is `(3.48 × (0.461 × input price + 0.539 × cached input price) + output price) / 4.48`. All three rates are a checked-in snapshot from OpenRouter's [model catalogue](https://openrouter.ai/api/v1/models), checked **26 November 2026**, so picker prices require no runtime fetch. The snapshot uses base advertised rates and excludes tool and cache-write fees. Actual prices and cache hits vary by provider, context and time. Runtime preflight checks live pricing and capacity, and OpenRouter's reported charges remain authoritative.
 
@@ -255,7 +257,7 @@ Use **Stop response** to interrupt generation. Locking the phone, closing the ap
 
 ### Costs, backups and settings
 
-Every assistant turn shows its charge and cumulative conversation cost. All amounts are USD charges reported by OpenRouter, including web tools, excluding hosting and OpenRouter credit-purchase fees. Unknown charges show **Cost pending**; **Settings & usage → Refresh costs** retries lookup. Reservations can block new turns until costs resolve.
+Every assistant turn shows its charge and cumulative conversation cost. All amounts are USD charges reported by OpenRouter, including web tools, excluding hosting and OpenRouter credit-purchase fees. Unknown charges show **Cost pending**. **Settings & usage → Refresh costs** checks up to five eligible charges, prioritizing charges that have waited longest for a lookup. Unresolved lookups become eligible to retry after one minute. Reservations can block new turns until costs resolve.
 
 Budgets use UTC days/months. Defaults are $0.50 estimated per turn, $5/day and $20/month; adjust the environment values and redeploy. Database ceilings are $50/day, $500/month and 12 generation starts/minute. Long conversations or expensive models may be rejected before generation because the maximum estimated response would exceed the per-turn limit. Web tool fees, repeated model steps, and retrieved content can exceed that initial estimate and its reservation. OpenRouter checks the tool-loop spending threshold between steps and may execute pending tools and generate a final answer afterward; it is not a hard dollar ceiling. Actual reported charges still count toward subsequent budget checks. History is not silently truncated.
 
@@ -298,7 +300,7 @@ npm run test:browser
 
 These tests use desktop and iPhone-sized Chrome contexts with mocked authenticated responses. They do not validate physical iPhone installation or a full live owner session. Screenshots/traces are stored under ignored `test-results/`.
 
-For database changes, run [tests/database.sql](tests/database.sql) and [tests/auth-handoff.sql](tests/auth-handoff.sql) through a privileged SQL session against a **disposable database** with the migrations applied. Both roll back fixtures; they are not production setup scripts. The main database test expects its fixed owner fixture.
+For database changes, run the applicable integration fixtures listed in [AGENTS.md](AGENTS.md#checks) through a privileged SQL session against a **disposable database** with the migrations applied. Each fixture rolls back its changes. The main database test expects its fixed owner fixture.
 
 An optional live OpenRouter check is available:
 

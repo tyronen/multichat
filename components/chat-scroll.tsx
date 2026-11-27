@@ -2,12 +2,7 @@
 
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-
-export type TurnScroll = {
-  generationId: string;
-  responseStarted: boolean;
-  userMessageId?: string;
-};
+import type { TurnScroll } from "@/hooks/use-chat-turn";
 
 export function ChatScroll({
   children,

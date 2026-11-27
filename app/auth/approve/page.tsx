@@ -1,5 +1,5 @@
 import { BookOpen, LockKeyhole } from "lucide-react";
-import { hasHandoffApproval } from "@/lib/auth-handoff";
+import { hasHandoffApproval } from "@/lib/auth/handoff";
 export const dynamic = "force-dynamic";
 export default async function ApproveSignIn() {
   const valid = await hasHandoffApproval();

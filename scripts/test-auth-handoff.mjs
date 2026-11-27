@@ -7,7 +7,7 @@ import fs from 'node:fs/promises';
 import {once} from 'node:events';
 import {randomBytes,createHash,randomUUID} from 'node:crypto';
 import {chromium,devices} from '@playwright/test';
-import {handoffCredential,HANDOFF_COOKIE} from '../lib/auth-handoff-crypto.ts';
+import {handoffCredential,HANDOFF_COOKIE} from '../lib/auth/handoff-crypto.ts';
 
 const secret=randomBytes(32).toString('base64url');const credential=handoffCredential(secret);
 const attempts=new Map();const codes=new Map();const tokens=new Map();let email;let emailsSent=0;

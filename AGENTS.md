@@ -38,7 +38,7 @@ The app reads its database target from environment variables, not `supabase/conf
 ## Start here
 
 1. Read `lib/types.ts` for the state returned to the client and `lib/validation.ts` for accepted requests and backups.
-2. Follow `app/page.tsx` into `components/chat-app.tsx`. The latter contains the main UI, login, prompt editor, and settings as local components.
+2. Follow `app/page.tsx` into `components/chat-app.tsx`. The app composes dedicated login, prompt library, prompt editor, and settings components. `hooks/use-chat-turn.ts` owns the client stream lifecycle.
 3. Trace UI requests into `app/api/`, then through `lib/server.ts` to Supabase RPCs.
 4. Read the migrations in timestamp order. Most transactional application behaviour is SQL, not TypeScript.
 5. For generation behaviour, read `app/api/turn/route.ts`, `lib/openrouter.ts`, and the `turn_begin`, `checkpoint`, and `finish` branches of `pc_command` together.
@@ -48,18 +48,18 @@ The app reads its database target from environment variables, not `supabase/conf
 | Area | Entry points and responsibility |
 | --- | --- |
 | App shell | `app/page.tsx`, `app/layout.tsx`, `app/globals.css`: client entry, metadata, viewport and responsive styling. |
-| UI and client state | `components/chat-app.tsx`: separate prompt-library/editor screens, conversation selection, SSE consumption, drafts, foreground refresh, login polling, prompt revisions, import/export and settings. |
+| UI and client state | `components/chat-app.tsx` owns conversation selection, drafts and foreground refresh. `hooks/use-chat-turn.ts` consumes SSE. `components/login.tsx`, `components/prompt-library.tsx`, `components/prompt-editor.tsx` and `components/settings-view.tsx` own their screens. |
 | Response rendering | `components/markdown.tsx`: GFM and KaTeX maths, raw HTML omitted, remote images replaced with text, external links isolated. `lib/markdown-math.ts` normalizes LaTeX delimiters outside code; KaTeX CSS/fonts are bundled locally. |
 | API foundations | `lib/server.ts`: Supabase cookie adapter, `owner()`, `command()`, origin checks, bounded JSON reads, safe errors and no-store responses. |
 | Data API | `app/api/data/route.ts`: state/export GET; validated mutations and backup import POST. |
-| Generation API | `app/api/turn/route.ts`: authenticated streaming request, preflight, checkpoints, cancellation, timeout and final persistence. |
-| OpenRouter integration | `lib/openrouter.ts`: model metadata cache, pricing/context preflight and generation-cost lookup. |
+| Generation API | `app/api/turn/route.ts` authenticates and validates requests. `lib/chat-turn.ts` runs preflight, streams responses, checkpoints and persists results. |
+| OpenRouter integration | `lib/openrouter.ts` validates and caches model pricing, runs context/cost preflight and looks up charges. `lib/openrouter-completions.ts` applies the shared chat and title provider policy. |
 | Accounting and streaming helpers | `lib/core.ts`: decimal costs, display rounding, conservative input estimate and SSE parsing. |
 | Model configuration | `lib/models.ts`: curated allowlist, default, blended token-price estimates, context and output limits. Shared with UI and server validation. |
 | Automatic chat titles | `lib/conversation-title.ts`: one bounded first-exchange title request using `~deepseek/deepseek-v4-flash-latest`, awaited after answer persistence; separate generation/usage entry and no chat message. A free opening-message excerpt replaces missing titles after completed turns, guarded by the turn version. |
 | Authentication | `app/api/auth/route.ts`, `app/api/auth/handoff/route.ts`, `app/auth/`: start Google/email sign-in, approve in the provider/email browser, claim in the original app, cancel, manual fallback and logout. |
-| Auth handoff implementation | `lib/auth-handoff.ts`, `lib/auth-handoff-client.ts`, `lib/auth-handoff-crypto.ts`: RPC orchestration, in-memory PKCE storage, encryption and requesting-device proof. |
-| Cost recovery | `app/api/reconcile/route.ts`: reconcile up to five finished, non-imported generations with unknown charges per call. |
+| Auth handoff implementation | `lib/auth/handoff.ts`, `lib/auth/pkce-client.ts`, `lib/auth/handoff-crypto.ts`: RPC orchestration, in-memory PKCE storage, encryption and requesting-device proof. |
+| Cost recovery | `app/api/reconcile/route.ts` claims up to five eligible unknown charges per call via `reconcile_candidates`. Lookups that stay unresolved can retry after a one-minute cooldown. |
 | Health/recovery | `app/api/health/route.ts`: basic configuration presence and dashboard URL; not a database, email or OpenRouter connectivity test. |
 | PWA | `app/manifest.ts`, `public/sw.js`, `public/offline.html`, icons: install metadata and limited offline fallback. |
 | Deployment/security | `next.config.ts`, `vercel.json`, `.env.example`, `scripts/configure-vercel.mjs`: headers, runtime settings and allowlisted production variables. |
@@ -75,7 +75,8 @@ The `pc_` prefix and the first migration's `commonplace` filename are historical
 | `20261017232310_isolate_private_rpc.sql` | Moves privileged command/owner functions to `pc_private`; leaves public SECURITY INVOKER wrappers. |
 | `20261018010258_auth_handoff.sql` | Private encrypted sign-in attempts and credential-hash configuration; separate server-credential-gated RPC. |
 | `20261018105741_conversation_titles.sql` | Adds generation purpose (`chat`/`title`) and updates `pc_private.pc_command`: one title attempt per new chat, budget reservations, stale-title rejection, and independent cost reconciliation/import. |
-| `20261029123107_edit_user_messages.sql` | Latest `pc_private.pc_command` body, applied to the shared Supabase database on 29 October 2026: adds `message_edit` to atomically replace a user message and discard later history, with version checks, active-generation cancellation and retained costs. |
+| `20261029123107_edit_user_messages.sql` | Adds `message_edit` to atomically replace a user message and discard later history, with version checks, active-generation cancellation and retained costs. Applied to the shared Supabase database on 29 October 2026. |
+| `20261127111131_recovery_queries_and_prompt_versions.sql` | Latest local `pc_private.pc_command` body. Adds fair charge lookup claims and a narrow title-context query. Requires prompt versions on update and rejects backups that link messages to another chat’s generation. Apply before deploying the routes that use these commands. |
 
 Application records live in `public.pc_prompts`, `pc_prompt_revisions`, `pc_conversations`, `pc_messages`, `pc_generations`, and `pc_usage`. `public.pc_config` holds the owner email. The handoff tables are `pc_private.pc_auth_config` and `pc_private.pc_auth_attempts`.
 
@@ -133,7 +134,7 @@ Google authentication or an email link may open in another browser while the use
 | Layout, composer, navigation or settings | Local components in `components/chat-app.tsx` → `app/globals.css`. |
 | Add/reorder a model | `lib/models.ts` → validation/preflight → selector and model fixtures in tests. Check IDs/prices against OpenRouter before changing the snapshot. |
 | Prompt edit not affecting a turn | `PromptLibrary` save/version → data route → SQL `prompt_save` and `turn_begin` → recorded revision. |
-| Missing or late streamed output | Turn route → OpenRouter SSE → SQL checkpoint/finish status/version checks → client refresh. |
+| Missing or late streamed output | Turn route → `lib/chat-turn.ts` → OpenRouter SSE → SQL checkpoint/finish status/version checks → client refresh. |
 | Cost pending or budget rejection | `pc_usage` reservation → turn usage/provider ID → reconcile route → UTC budget checks in SQL. |
 | Mobile login or expired link | Login polling → auth routes → handoff RPC/key hash/cookies → Supabase Auth logs and callback allowlist. |
 | Google provider or client configuration | Existing Google Auth Platform project → matching Supabase Google provider. Google redirects to Supabase `/auth/v1/callback`; Supabase redirects to the app `/auth/callback`. Credentials stay in Supabase. |
@@ -159,7 +160,7 @@ Run from the repository root. Setup and full command instructions are in the REA
 | `npm run test:auth` | Actual Next auth routes against a local Supabase fixture, independent email/PWA cookies, real Chrome desktop/mobile-sized approval forms, Google popup and popup-blocked same-window PKCE flows, browser-generated Origin, null/foreign-origin and non-owner rejection, claim proof, replay, logout and expiry. Requires Google Chrome; starts port 3001 and uses `.next-handoff-test/`; sends no emails or Google requests. |
 | `npm run typecheck` / `npm run build` | Type and production-build checks. Run sequentially with the auth harness, which temporarily adjusts generated Next type paths and restores them. |
 | `npm run test:browser` | Desktop and iPhone-sized Chrome UI tests; requires a separately running app on port 3000. Authenticated data/streams are mocked; unauthenticated API guards are real. Not physical-iPhone validation. |
-| `tests/database.sql`, `tests/conversation-titles.sql`, `tests/auth-handoff.sql`, `tests/message-edits.sql` | SQL integration checks in rolled-back transactions using privileged access. Use a disposable database; owner fixtures and handoff credential changes must never run against the live database. Message-edit checks cover retained model context, stale/invalid edits, cancellation, late writes and costs. |
+| `tests/database.sql`, `tests/conversation-titles.sql`, `tests/auth-handoff.sql`, `tests/message-edits.sql`, `tests/recovery-queries.sql` | SQL integration checks in rolled-back transactions using privileged access. Use a disposable database. These cover owner access, retained model context, version checks, cancellation, late writes, costs, retry eligibility, title context and backup references. |
 | `node scripts/check-deployment.mjs [URL]` | Public route/config-presence and unauthenticated/origin rejection checks; no owner emails or paid calls. Not a complete integration health check. |
 | `node scripts/smoke-openrouter.mjs` | Optional live, paid request to a hardcoded smoke-test model outside the chat allowlist and accounting ledger. |
 

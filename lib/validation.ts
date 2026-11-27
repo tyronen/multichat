@@ -7,14 +7,19 @@ const instructions = z.string().max(40000);
 const starter = z.string().max(20000);
 export const model = z.string().refine((v) => !!modelFor(v), "Choose a configured model.");
 export const actionSchema = z.discriminatedUnion("action", [
-  z.object({
-    action: z.literal("prompt_save"),
-    id: id.optional(),
-    version: version.optional(),
-    title,
-    instructions,
-    starter,
-  }),
+  z
+    .object({
+      action: z.literal("prompt_save"),
+      id: id.optional(),
+      version: version.optional(),
+      title,
+      instructions,
+      starter,
+    })
+    .refine((prompt) => prompt.id === undefined || prompt.version !== undefined, {
+      path: ["version"],
+      message: "Prompt updates require the current version.",
+    }),
   z.object({ action: z.literal("prompt_archive"), id, archived: z.boolean() }),
   z.object({ action: z.literal("conversation_create"), prompt_id: id, model }),
   z.object({
@@ -144,7 +149,7 @@ export const backupSchema = z
     const p = new Set(d.prompts.map((x) => x.id)),
       r = new Set(d.revisions.map((x) => x.id)),
       c = new Set(d.conversations.map((x) => x.id)),
-      g = new Set(d.generations.map((x) => x.id));
+      g = new Map(d.generations.map((x) => [x.id, x.conversation_id]));
     if (
       d.revisions.some((x) => !p.has(x.prompt_id)) ||
       d.conversations.some((x) => !p.has(x.prompt_id)) ||
@@ -158,4 +163,14 @@ export const backupSchema = z
       )
     )
       ctx.addIssue({ code: "custom", message: "Backup contains missing references." });
+    if (
+      d.messages.some((message) => {
+        const conversation = message.generation_id && g.get(message.generation_id);
+        return conversation && conversation !== message.conversation_id;
+      })
+    )
+      ctx.addIssue({
+        code: "custom",
+        message: "Backup contains a generation linked to a message in another conversation.",
+      });
   });

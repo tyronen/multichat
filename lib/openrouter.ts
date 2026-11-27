@@ -1,30 +1,52 @@
 import "server-only";
 import Decimal from "decimal.js";
-import { AppError } from "./server";
+import { z } from "zod";
+import { AppError } from "./app-error";
 import { estimateMaximum, inputUpperBound } from "./core";
 import { modelFor } from "./models";
-interface RemoteModel {
-  id: string;
-  context_length: number;
-  pricing: {
-    prompt: string;
-    completion: string;
-    request?: string;
-    overrides?: { prompt?: string; completion?: string }[];
-  };
-}
-let cache: { until: number; data: RemoteModel[] } | undefined;
-export async function pricing(id: string) {
+const rate = z.string().refine((value) => {
+  try {
+    const decimal = new Decimal(value);
+    return decimal.isFinite() && decimal.gte(0);
+  } catch {
+    return false;
+  }
+});
+const modelPricing = z.object({
+  context_length: z.number().int().positive(),
+  pricing: z.object({
+    prompt: rate,
+    completion: rate,
+    request: rate.optional(),
+    overrides: z
+      .array(z.object({ prompt: rate.optional(), completion: rate.optional() }))
+      .nullish(),
+  }),
+});
+const catalogue = z.object({ data: z.array(z.unknown()) });
+let cache: { until: number; data: unknown[] } | undefined;
+const pricingUnavailable = () => new AppError("Could not verify model pricing. Please retry.", 503);
+
+export async function pricing(id: string, signal?: AbortSignal) {
+  signal?.throwIfAborted();
   if (!cache || cache.until < Date.now()) {
+    const timeout = AbortSignal.timeout(12000);
     const res = await fetch("https://openrouter.ai/api/v1/models", {
-      signal: AbortSignal.timeout(12000),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       cache: "no-store",
     });
-    if (!res.ok) throw new AppError("Could not verify model pricing. Please retry.", 503);
-    cache = { data: (await res.json()).data, until: Date.now() + 15 * 60 * 1000 };
+    if (!res.ok) throw pricingUnavailable();
+    const response = catalogue.safeParse(await res.json().catch(() => null));
+    if (!response.success) throw pricingUnavailable();
+    cache = { data: response.data.data, until: Date.now() + 15 * 60 * 1000 };
   }
-  const remote = cache.data.find((m) => m.id === id);
-  if (!remote) throw new AppError("This model is currently unavailable. Choose another model.");
+  const entry = cache.data.find(
+    (model) => model && typeof model === "object" && "id" in model && model.id === id,
+  );
+  if (!entry) throw new AppError("This model is currently unavailable. Choose another model.");
+  const parsed = modelPricing.safeParse(entry);
+  if (!parsed.success) throw pricingUnavailable();
+  const remote = parsed.data;
   const rates = [remote.pricing, ...(remote.pricing.overrides ?? [])];
   return {
     context: remote.context_length,
@@ -37,10 +59,14 @@ export async function pricing(id: string) {
     request: remote.pricing.request ?? "0",
   };
 }
-export async function preflight(id: string, messages: { role: string; content: string }[]) {
+export async function preflight(
+  id: string,
+  messages: { role: string; content: string }[],
+  signal: AbortSignal,
+) {
   const model = modelFor(id);
   if (!model) throw new AppError("Choose a configured model.");
-  const rates = await pricing(id);
+  const rates = await pricing(id, signal);
   const input = inputUpperBound(messages);
   if (input + model.maxOutput > Math.min(model.context, rates.context))
     throw new AppError(
@@ -66,5 +92,8 @@ export async function generationCost(providerId: string) {
     },
   );
   if (!res.ok) return null;
-  return (await res.json()).data;
+  const result = z
+    .object({ data: z.record(z.string(), z.unknown()) })
+    .safeParse(await res.json().catch(() => null));
+  return result.success ? result.data.data : null;
 }

@@ -55,7 +55,7 @@ export const MODEL_PRICE_DESCRIPTION =
 
 // Reasoning metadata checked 29 October 2026 at https://openrouter.ai/api/v1/models.
 // November additions and replacements checked 16 November 2026.
-// Gemini 3.8 Flash and Gemini 4 Neon checked 26 November 2026.
+// Gemini 3.8 Flash checked 26 November 2026.
 // Preserve OpenRouter's supported_efforts order and default_effort values.
 // An empty list/null default means no discrete efforts are advertised, not no reasoning.
 // Family aliases can change capabilities when their target model changes.

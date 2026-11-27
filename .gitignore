@@ -13,3 +13,4 @@ supabase/.temp/
 
 .next-handoff-test/
 *.csv
+.clean/

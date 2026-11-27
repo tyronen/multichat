@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { supabase, requestOrigin, checkOrigin, AppError } from "@/lib/server";
-import { stageHandoffApproval, approveHandoff, handoffEnabled } from "@/lib/auth-handoff";
+import { stageHandoffApproval, approveHandoff, handoffEnabled } from "@/lib/auth/handoff";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 function redirect(req: Request, path: string) {

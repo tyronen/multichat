@@ -1,5 +1,5 @@
 import { checkOrigin, failure, json } from "@/lib/server";
-import { claimHandoff } from "@/lib/auth-handoff";
+import { claimHandoff } from "@/lib/auth/handoff";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export async function POST(req: Request) {

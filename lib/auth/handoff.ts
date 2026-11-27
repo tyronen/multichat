@@ -2,8 +2,8 @@ import "server-only";
 import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import { z } from "zod";
-import { AppError, supabase, requestOrigin } from "./server";
-import { pkceHandoffClient } from "./auth-handoff-client";
+import { AppError, supabase, requestOrigin } from "../server";
+import { pkceHandoffClient } from "./pkce-client";
 import {
   HANDOFF_COOKIE,
   HANDOFF_COOKIE_PATH,
@@ -15,7 +15,7 @@ import {
   proofHash,
   sealHandoff,
   validAttempt,
-} from "./auth-handoff-crypto";
+} from "./handoff-crypto";
 
 export function handoffEnabled() {
   return !!process.env.AUTH_HANDOFF_SECRET;
@@ -55,7 +55,11 @@ export async function cancelHandoff() {
   if (attempt && handoffEnabled())
     await handoffRpc("cancel", { id: attempt.id, proof_hash: proofHash(attempt.proof) });
 }
-export async function sendHandoffEmail(req: Request, email: string) {
+async function startHandoff<T>(
+  req: Request,
+  method: "email" | "google",
+  start: (client: ReturnType<typeof pkceHandoffClient>, redirect: string) => Promise<T>,
+) {
   await cancelHandoff();
   const attempt = newHandoff();
   let persisted = false;
@@ -75,9 +79,35 @@ export async function sendHandoffEmail(req: Request, email: string) {
   const redirect = new URL("/auth/callback", requestOrigin(req));
   redirect.searchParams.set("attempt", attempt.id);
   try {
+    const result = await start(client, redirect.toString());
+    if (!persisted)
+      throw new AppError(
+        method === "google"
+          ? "Google sign-in could not start. Please try again."
+          : "Sign-in could not be prepared. Please request a fresh email.",
+        503,
+      );
+    const suffix = method === "google" ? ".google" : "";
+    (await cookies()).set(
+      HANDOFF_COOKIE,
+      attempt.id + "." + attempt.proof + suffix,
+      cookieOptions(),
+    );
+    return result;
+  } catch (error) {
+    if (persisted)
+      await handoffRpc("cancel", { id: attempt.id, proof_hash: proofHash(attempt.proof) }).catch(
+        () => {},
+      );
+    throw error;
+  }
+}
+
+export async function sendHandoffEmail(req: Request, email: string) {
+  return startHandoff(req, "email", async (client, redirect) => {
     const { error } = await client.auth.signInWithOtp({
       email,
-      options: { shouldCreateUser: true, emailRedirectTo: redirect.toString() },
+      options: { shouldCreateUser: true, emailRedirectTo: redirect },
     });
     if (error)
       throw new AppError(
@@ -86,56 +116,19 @@ export async function sendHandoffEmail(req: Request, email: string) {
           : "Sign-in email could not be sent. Please try again.",
         error.status === 429 ? 429 : 503,
       );
-    if (!persisted)
-      throw new AppError("Sign-in could not be prepared. Please request a fresh email.", 503);
-    (await cookies()).set(HANDOFF_COOKIE, attempt.id + "." + attempt.proof, cookieOptions());
-  } catch (e) {
-    if (persisted)
-      await handoffRpc("cancel", { id: attempt.id, proof_hash: proofHash(attempt.proof) }).catch(
-        () => {},
-      );
-    throw e;
-  }
+  });
 }
+
 export async function startGoogleHandoff(req: Request) {
-  await cancelHandoff();
-  const attempt = newHandoff();
-  let persisted = false;
-  const client = pkceHandoffClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
-    {},
-    async (snapshot) => {
-      await handoffRpc("create", {
-        id: attempt.id,
-        proof_hash: proofHash(attempt.proof),
-        verifier: sealHandoff(secret(), attempt.id, snapshot),
-      });
-      persisted = true;
-    },
-  );
-  const redirect = new URL("/auth/callback", requestOrigin(req));
-  redirect.searchParams.set("attempt", attempt.id);
-  try {
+  return startHandoff(req, "google", async (client, redirect) => {
     const { data, error } = await client.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: redirect.toString(), queryParams: { prompt: "select_account" } },
+      options: { redirectTo: redirect, queryParams: { prompt: "select_account" } },
     });
-    if (error || !data.url || !persisted)
+    if (error || !data.url)
       throw new AppError("Google sign-in could not start. Please try again.", 503);
-    (await cookies()).set(
-      HANDOFF_COOKIE,
-      attempt.id + "." + attempt.proof + ".google",
-      cookieOptions(),
-    );
     return data.url;
-  } catch (e) {
-    if (persisted)
-      await handoffRpc("cancel", { id: attempt.id, proof_hash: proofHash(attempt.proof) }).catch(
-        () => {},
-      );
-    throw e;
-  }
+  });
 }
 export async function completeHandoff(id: string, code: string, flowId?: string) {
   if (!validAttempt(id) || !code || code.length > 2048) throw new AppError("Invalid sign-in link.");

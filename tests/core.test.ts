@@ -1,6 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { costTotal, safeCharge, readSSE, inputUpperBound, estimateMaximum } from "../lib/core";
+import {
+  conversationCosts,
+  costTotal,
+  safeCharge,
+  readSSE,
+  inputUpperBound,
+  estimateMaximum,
+} from "../lib/core";
 import { actionSchema, backupSchema, turnSchema } from "../lib/validation";
 import type { Usage, Generation } from "../lib/types";
 
@@ -49,6 +56,15 @@ test("charges survive message removal and pending cost is not zero", () => {
     amount: "0.200000123456",
     pending: 0,
   });
+  const timedGenerations = generations.map((generation, index) => ({
+    ...generation,
+    created_at: usage[index].created_at,
+  }));
+  const cumulative = conversationCosts([...usage].reverse(), timedGenerations, "a");
+  assert.equal(cumulative.amount, "0.200000123456");
+  assert.equal(cumulative.pending, 1);
+  assert.deepEqual(cumulative.through.get("retained"), { amount: "0.200000123456", pending: 0 });
+  assert.deepEqual(cumulative.through.get("pending"), { amount: "0.200000123456", pending: 1 });
 });
 test("cost validation preserves zero, rejects unknown, negative and nonfinite", () => {
   assert.equal(safeCharge(0), "0.000000000000");
@@ -128,4 +144,59 @@ test("imports reject broken references and ignore ownership supplied by a backup
   );
   const parsed = backupSchema.parse({ format: "multichat-v1", data: { ...data, owner_id: id } });
   assert.equal("owner_id" in parsed.data, false);
+});
+
+test("prompt updates require a version while new prompts can omit it", () => {
+  const prompt = { action: "prompt_save", title: "Prompt", instructions: "", starter: "" };
+  const id = "c9fe8a58-a705-4e72-a34c-8b383c36e739";
+  assert.equal(actionSchema.safeParse(prompt).success, true);
+  assert.equal(actionSchema.safeParse({ ...prompt, id }).success, false);
+  assert.equal(actionSchema.safeParse({ ...prompt, id, version: 1 }).success, true);
+});
+
+test("backup messages can only reference a generation in their own conversation", () => {
+  const timestamp = "2026-11-27T00:00:00Z";
+  const id = (sequence: number) => `c9fe8a58-a705-4e72-a34c-8b383c36e73${sequence}`;
+  const prompt = { id: id(0), title: "Prompt", instructions: "", starter: "", version: 1 };
+  const revision = { ...prompt, id: id(1), prompt_id: prompt.id, created_at: timestamp };
+  const model = "~z-ai/glm-flash-latest";
+  const conversations = [2, 3].map((sequence) => ({
+    id: id(sequence),
+    prompt_id: prompt.id,
+    model,
+    title: "Chat",
+    created_at: timestamp,
+    updated_at: timestamp,
+  }));
+  const generation = {
+    id: id(4),
+    conversation_id: conversations[0].id,
+    prompt_revision_id: revision.id,
+    model,
+    status: "completed",
+    created_at: timestamp,
+  };
+  const message = {
+    id: id(5),
+    conversation_id: conversations[0].id,
+    generation_id: generation.id,
+    seq: 1,
+    role: "assistant",
+    content: "An answer",
+    created_at: timestamp,
+  };
+  const backup = {
+    format: "multichat-v1",
+    data: {
+      prompts: [{ ...prompt, archived: false }],
+      revisions: [revision],
+      conversations,
+      generations: [generation],
+      usage: [],
+      messages: [message],
+    },
+  };
+  assert.equal(backupSchema.safeParse(backup).success, true);
+  message.conversation_id = conversations[1].id;
+  assert.equal(backupSchema.safeParse(backup).success, false);
 });

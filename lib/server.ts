@@ -3,14 +3,8 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
-export class AppError extends Error {
-  constructor(
-    message: string,
-    public status = 400,
-  ) {
-    super(message);
-  }
-}
+import { AppError } from "./app-error";
+export { AppError } from "./app-error";
 export function configured() {
   return !!(
     process.env.NEXT_PUBLIC_SUPABASE_URL &&

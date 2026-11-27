@@ -212,6 +212,28 @@ test("editing a user message cancels safely or drops all later messages while ke
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
+test("a rejected turn keeps the reason and draft after successful state refresh", async ({
+  page,
+}) => {
+  const state = await setup(page);
+  await page.route("**/api/turn", (route) =>
+    route.fulfill({ status: 400, json: { error: "Daily spending limit reached." } }),
+  );
+  await page.route("**/api/data?conversation_id=*", (route) => {
+    state.conversations[0].title = "Refreshed conversation";
+    return route.fulfill({ json: state });
+  });
+  await page.goto("/");
+  const composer = page.getByRole("textbox", { name: "Message", exact: true });
+  await composer.fill("Keep this draft");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Refreshed conversation" })).toBeVisible();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Daily spending limit reached." }),
+  ).toBeVisible();
+  await expect(composer).toHaveValue("Keep this draft");
+});
+
 test("a stale message edit preserves the draft and leaves history intact", async ({ page }) => {
   const state = await setup(page);
   await page.goto("/");

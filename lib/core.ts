@@ -18,6 +18,36 @@ export function costTotal(
     pending: entries.filter((u) => u.cost === null).length,
   };
 }
+
+export function conversationCosts(
+  usage: Usage[],
+  generations: Generation[],
+  conversationId?: string,
+) {
+  const byTime = (left: { created_at: string }, right: { created_at: string }) =>
+    left.created_at < right.created_at ? -1 : left.created_at > right.created_at ? 1 : 0;
+  const turns = generations.filter((turn) => turn.conversation_id === conversationId).sort(byTime);
+  const ids = new Set(turns.map((turn) => turn.id));
+  const charges = usage.filter((charge) => ids.has(charge.generation_id)).sort(byTime);
+  const through = new Map<string, { amount: string; pending: number }>();
+  let amount = new Decimal(0);
+  let pending = 0;
+  let next = 0;
+
+  function add(charge: Usage) {
+    if (charge.cost === null) pending++;
+    else amount = amount.plus(charge.cost);
+  }
+
+  for (const turn of turns) {
+    while (next < charges.length && charges[next].created_at <= turn.created_at)
+      add(charges[next++]);
+    through.set(turn.id, { amount: amount.toFixed(), pending });
+  }
+  while (next < charges.length) add(charges[next++]);
+  return { amount: amount.toFixed(), pending, through };
+}
+
 export function money(value: string | number) {
   return "$" + new Decimal(value).toFixed(4);
 }

@@ -1,4 +1,6 @@
+import { rejectedWithoutCharge, requestCompletion } from "./openrouter-completions";
 import Decimal from "decimal.js";
+import { z } from "zod";
 import { estimateMaximum, inputUpperBound, safeCharge } from "./core";
 
 export const TITLE_MODEL = "~deepseek/deepseek-v4-flash-latest";
@@ -30,15 +32,19 @@ export function fallbackTitle(user: string) {
   const excerpt = Array.from(text.split(" ").slice(0, 12).join(" ")).slice(0, 80).join("");
   return excerpt + (excerpt.length < text.length ? "…" : "");
 }
-type Command = (action: string, payload: Record<string, unknown>) => Promise<any>;
+type Command = (action: string, payload: Record<string, unknown>) => Promise<unknown>;
+const openingMessage = z.string().nullable();
+const titleStart = z.union([
+  z.object({ skip: z.literal(true) }),
+  z.object({ generation_id: z.string().min(1) }),
+]);
+
 export async function fillMissingTitle(conversationId: string, version: number, command: Command) {
   try {
-    const state = await command("state", { conversation_id: conversationId });
-    const conversation = state.conversations.find((c: { id: string }) => c.id === conversationId);
-    // The version check also protects edits/rewinds made while the title was running.
-    if (conversation?.title !== "New conversation" || conversation.version !== version) return;
-    const first = state.messages.find((m: { role: string }) => m.role === "user");
-    const title = first && fallbackTitle(first.content);
+    const first = openingMessage.parse(
+      await command("title_context", { conversation_id: conversationId, version }),
+    );
+    const title = first && fallbackTitle(first);
     if (title)
       await command("conversation_update", { conversation_id: conversationId, version, title });
   } catch {
@@ -47,8 +53,8 @@ export async function fillMissingTitle(conversationId: string, version: number, 
 }
 type Rates = { prompt: string; completion: string; request: string };
 interface Dependencies {
-  command: (action: string, payload: Record<string, unknown>) => Promise<any>;
-  pricing: (model: string) => Promise<Rates>;
+  command: Command;
+  pricing: (model: string, signal: AbortSignal) => Promise<Rates>;
   fetch: typeof fetch;
   key: string;
   dailyBudget: string;
@@ -71,7 +77,7 @@ export async function nameConversation(
   try {
     if (signal.aborted) return;
     const messages = titleMessages(user, assistant);
-    const rates = await deps.pricing(TITLE_MODEL);
+    const rates = await deps.pricing(TITLE_MODEL, signal);
     const reserve = Decimal.max(
       "0.001",
       estimateMaximum(inputUpperBound(messages), 128, rates.prompt, rates.completion).plus(
@@ -79,43 +85,36 @@ export async function nameConversation(
       ),
     );
     if (reserve.gt(Decimal.min("0.01", deps.turnLimit))) return;
-    const start = await deps.command("title_begin", {
-      generation_id: generationId,
-      reserve: reserve.toFixed(12),
-      daily_budget: deps.dailyBudget,
-      monthly_budget: deps.monthlyBudget,
-    });
-    if (start.skip) return;
+    if (signal.aborted) return;
+    const start = titleStart.parse(
+      await deps.command("title_begin", {
+        generation_id: generationId,
+        reserve: reserve.toFixed(12),
+        daily_budget: deps.dailyBudget,
+        monthly_budget: deps.monthlyBudget,
+      }),
+    );
+    if ("skip" in start) return;
     id = start.generation_id;
-    const res = await deps.fetch("https://openrouter.ai/api/v1/chat/completions", {
-      method: "POST",
+    if (signal.aborted) {
+      cost = "0";
+      return;
+    }
+    const res = await requestCompletion({
+      fetch: deps.fetch,
+      key: deps.key,
+      rates: rates,
       signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
-      headers: {
-        Authorization: "Bearer " + deps.key,
-        "Content-Type": "application/json",
-        "X-OpenRouter-Title": "MultiChat",
-        "HTTP-Referer": "https://multichat-topaz.vercel.app",
-        "X-OpenRouter-App-Visibility": "hidden",
-      },
-      body: JSON.stringify({
+      body: {
         model: TITLE_MODEL,
         messages,
         max_tokens: 128,
         stream: false,
         reasoning: { enabled: false },
-        provider: {
-          allow_fallbacks: true,
-          require_parameters: true,
-          data_collection: "deny",
-          max_price: {
-            prompt: Number(rates.prompt) * 1e6,
-            completion: Number(rates.completion) * 1e6,
-          },
-        },
-      }),
+      },
     });
     if (!res.ok) {
-      if ([400, 401, 402, 403, 404, 413, 422, 429].includes(res.status)) cost = "0";
+      if (rejectedWithoutCharge(res.status)) cost = "0";
       return;
     }
     const data = await res.json();
