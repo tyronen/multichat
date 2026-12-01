@@ -593,70 +593,40 @@ h1 {
   scrollbar-color: #dbded3 transparent;
 }
 .welcome {
+  width: 100%;
   max-width: 850px;
   margin: 0 auto;
-  padding: clamp(35px, 7.5vh, 82px) 42px 28px;
+  padding: 24px 42px 18px;
 }
 .welcome h1 {
-  font-size: clamp(48px, 5.4vw, 74px);
+  font-size: 30px;
   line-height: 1.06;
   font-weight: 400;
-  letter-spacing: -2px;
-  margin: 23px 0 20px;
-}
-.welcome h1 em {
-  color: #55724a;
-  font-weight: 400;
-}
-.welcome > p {
-  font-size: 14px;
-  color: #8c9385;
-  margin-bottom: 33px;
+  letter-spacing: -0.5px;
+  margin: 0 0 12px;
 }
 .prompt-cards {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 13px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
 }
 .prompt-card {
-  position: relative;
   border: 1px solid #e0e3d8;
   border-radius: 9px;
-  padding: 19px 18px 35px;
+  padding: 9px 14px;
+  min-height: 44px;
   background: #f9f9f4;
   text-align: left;
-  min-width: 0;
+  font: 600 16px/1.4 var(--sans);
+  overflow-wrap: anywhere;
 }
-.prompt-card.selected {
+.prompt-card[aria-pressed="true"] {
   border-color: #a7b79b;
   background: #f1f4e9;
   box-shadow: 0 0 0 1px #c4cfbb40;
 }
 .prompt-card:hover {
   border-color: #9fb38f;
-  transform: translateY(-2px);
-}
-.card-icon {
-  display: flex;
-  color: #738665;
-  margin-bottom: 19px;
-}
-.prompt-card strong {
-  font: 18px var(--serif);
-  display: block;
-  margin-bottom: 9px;
-}
-.prompt-card > span:not(.card-icon) {
-  display: block;
-  font-size: 14px;
-  line-height: 1.7;
-  color: #8d9584;
-}
-.card-arrow {
-  position: absolute;
-  bottom: 14px;
-  right: 14px;
-  color: #87967b;
 }
 .library-link {
   display: flex;
@@ -1370,24 +1340,12 @@ h1 {
   display: none;
 }
 @media (min-width: 1500px) {
-  .welcome {
-    padding-top: 10vh;
-  }
   .sidebar {
     width: 280px;
   }
   .welcome,
   .composer-area {
     max-width: 940px;
-  }
-  .prompt-card {
-    padding: 23px 23px 40px;
-  }
-  .prompt-card > span:not(.card-icon) {
-    font-size: 14px;
-  }
-  .welcome h1 {
-    font-size: 82px;
   }
 }
 @media (max-width: 1100px) {
@@ -1417,9 +1375,6 @@ h1 {
   }
   .page-heading h1 {
     font-size: 33px;
-  }
-  .prompt-card {
-    padding: 17px 13px 32px;
   }
   .composer-caption > span {
     font-size: 14px;
@@ -1481,11 +1436,7 @@ h1 {
     font-size: 14px;
   }
   .welcome {
-    padding-top: 6vh;
     max-width: 700px;
-  }
-  .welcome h1 {
-    font-size: 64px;
   }
   .composer-area {
     max-width: 740px;
@@ -1533,50 +1484,13 @@ h1 {
     display: none;
   }
   .welcome {
-    padding: 34px 23px 22px;
+    padding: 16px 18px;
   }
   .welcome h1 {
-    font-size: 50px;
-    letter-spacing: -1.9px;
-    margin-top: 22px;
-    margin-bottom: 17px;
-  }
-  .welcome > p {
-    font-size: 14px;
-    line-height: 1.8;
-    max-width: 250px;
-    margin-bottom: 25px;
+    font-size: 28px;
   }
   .prompt-cards {
-    gap: 8px;
-  }
-  .prompt-card {
-    padding: 15px 11px 30px;
-    border-radius: 7px;
-    min-height: 145px;
-  }
-  .card-icon {
-    margin-bottom: 15px;
-  }
-  .card-icon svg {
-    width: 17px;
-  }
-  .prompt-card strong {
-    font-size: 15px;
-    line-height: 1.2;
-  }
-  .prompt-card > span:not(.card-icon) {
-    font-size: 14px;
-    line-height: 1.6;
-    display: -webkit-box;
-    -webkit-line-clamp: 3;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-  }
-  .card-arrow {
-    width: 13px;
-    bottom: 10px;
-    right: 10px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .library-link {
     font-size: 14px;
@@ -1935,60 +1849,6 @@ h1 {
   }
 }
 
-/* Prompt selection and editing each have a full-width, vertically scrolling screen. */
-.welcome {
-  width: 100%;
-  padding-top: 28px;
-}
-.welcome h1 {
-  font-size: 30px;
-  letter-spacing: -0.5px;
-  margin: 0 0 10px;
-}
-.welcome > p {
-  font-size: 16px;
-  max-width: none;
-  margin-bottom: 22px;
-}
-.prompt-cards {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.prompt-card {
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) 18px;
-  column-gap: 12px;
-  row-gap: 5px;
-  align-items: center;
-  padding: 16px;
-  min-height: 0;
-}
-.prompt-card .card-icon {
-  grid-row: 1/3;
-  margin: 0;
-}
-.prompt-card strong {
-  font: 600 17px/1.4 var(--sans);
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.prompt-card > span:not(.card-icon) {
-  grid-column: 2;
-  font-size: 15px;
-  line-height: 1.5;
-  color: #66735f;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.prompt-card .card-arrow {
-  position: static;
-  grid-column: 3;
-  grid-row: 1/3;
-  width: 18px;
-}
 .prompt-list {
   display: flex;
   flex-direction: column;
@@ -2102,18 +1962,6 @@ h1 {
   font-size: 17px;
 }
 @media (max-width: 600px) {
-  .welcome {
-    padding: 24px 18px 18px;
-  }
-  .welcome h1 {
-    font-size: 28px;
-    letter-spacing: -0.5px;
-    margin: 0 0 10px;
-  }
-  .welcome > p {
-    font-size: 16px;
-    margin-bottom: 20px;
-  }
   .library-page,
   .settings-page {
     padding: 24px 18px 40px;

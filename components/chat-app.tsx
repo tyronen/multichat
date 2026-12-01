@@ -20,7 +20,6 @@ import {
   Copy,
   Download,
   FileText,
-  Leaf,
   Library,
   LoaderCircle,
   LockKeyhole,
@@ -105,6 +104,20 @@ export default function ChatApp() {
   const sequence = useRef(0);
   const conversation = data.conversations.find((c) => c.id === selected);
   const currentPrompt = data.prompts.find((p) => p.id === (conversation?.prompt_id ?? promptId));
+  const promptsByRecentUse = useMemo(() => {
+    const neverUsed = Number.MIN_SAFE_INTEGER;
+    const lastUsedByPrompt = new Map<string, number>();
+    for (const { prompt_id, updated_at } of data.conversations) {
+      const lastUsed = lastUsedByPrompt.get(prompt_id) ?? neverUsed;
+      lastUsedByPrompt.set(prompt_id, Math.max(lastUsed, Date.parse(updated_at)));
+    }
+    return data.prompts
+      .filter((prompt) => !prompt.archived)
+      .sort(
+        (a, b) =>
+          (lastUsedByPrompt.get(b.id) ?? neverUsed) - (lastUsedByPrompt.get(a.id) ?? neverUsed),
+      );
+  }, [data.conversations, data.prompts]);
   const visibleMessages = data.messages.filter((m) => m.conversation_id === selected);
   const scrollReply = visibleMessages.find(
     (m) => m.role === "assistant" && m.generation_id === scrollTurn?.generationId,
@@ -714,37 +727,21 @@ export default function ChatApp() {
               {!conversation ? (
                 <div className="welcome">
                   <h1>Choose a prompt</h1>
-                  <p>Set the tone for your next conversation.</p>
                   <div className="prompt-cards">
-                    {data.prompts
-                      .filter((p) => !p.archived)
-                      .map((p, i) => (
-                        <button
-                          key={p.id}
-                          className={"prompt-card " + (promptId === p.id ? "selected" : "")}
-                          onClick={() => {
-                            setPromptId(p.id);
-                            setDraft(p.starter);
-                            textarea.current?.focus();
-                          }}
-                        >
-                          <span className="card-icon">
-                            {i === 0 ? (
-                              <MessageSquare size={20} />
-                            ) : i === 1 ? (
-                              <Leaf size={20} />
-                            ) : (
-                              <FileText size={20} />
-                            )}
-                          </span>
-                          <strong>{p.title}</strong>
-                          <span>
-                            {p.instructions.slice(0, 85)}
-                            {p.instructions.length > 85 ? "…" : ""}
-                          </span>
-                          <ArrowUpRight className="card-arrow" size={16} />
-                        </button>
-                      ))}
+                    {promptsByRecentUse.map((prompt) => (
+                      <button
+                        key={prompt.id}
+                        className="prompt-card"
+                        aria-pressed={promptId === prompt.id}
+                        onClick={() => {
+                          setPromptId(prompt.id);
+                          setDraft(prompt.starter);
+                          textarea.current?.focus();
+                        }}
+                      >
+                        {prompt.title}
+                      </button>
+                    ))}
                   </div>
                   <button className="library-link" onClick={() => setView("prompts")}>
                     Make it your own in the prompt library <ArrowUpRight size={14} />

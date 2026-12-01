@@ -578,18 +578,55 @@ test("expired mobile sign-in asks for a fresh email", async ({ page }) => {
   ).toBeVisible();
 });
 
-test("all prompts form vertical lists and editing has its own screen", async ({ page }) => {
-  await setup(page);
+test("recent prompts share rows and editing has its own screen", async ({ page }, info) => {
+  const state = await setup(page);
+  const research = {
+    id: randomUUID(),
+    title: "Research conversation",
+    prompt_id: state.prompts[3].id,
+    model: "~z-ai/glm-flash-latest",
+    version: 1,
+    created_at: now,
+    updated_at: now,
+  };
+  state.conversations.push(research, {
+    ...research,
+    id: randomUUID(),
+    title: "Writing conversation",
+    prompt_id: state.prompts[2].id,
+    updated_at: "2026-10-18T12:00:00.000Z",
+  });
+  state.prompts[3].starter = "Find the relevant sources.";
+
   await page.goto("/");
   const cards = page.locator(".prompt-card");
-  await expect(cards).toHaveCount(5);
+  await expect(cards).toHaveText([
+    "Writing desk",
+    "Research",
+    "Everyday",
+    "Thinking partner",
+    "Planning",
+  ]);
+  await expect(cards.last()).toBeInViewport({ ratio: 1 });
+  const researchPrompt = page.getByRole("button", { name: "Research", exact: true });
+  await researchPrompt.click();
+  await expect(researchPrompt).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByLabel("Message", { exact: true })).toHaveValue(
+    "Find the relevant sources.",
+  );
+
+  research.updated_at = "2026-10-19T12:00:00.000Z";
+  await page.reload();
+  await expect(cards.first()).toHaveText("Research");
   const boxes = await cards.evaluateAll((nodes) =>
     nodes.map((n) => {
       const r = n.getBoundingClientRect();
-      return { x: r.x, y: r.y, width: r.width };
+      return { x: r.x, y: r.y };
     }),
   );
-  expect(boxes.every((r, i) => r.x === boxes[0].x && (!i || r.y > boxes[i - 1].y))).toBe(true);
+  const firstRow = boxes.filter(({ y }) => y === boxes[0].y);
+  expect(firstRow).toHaveLength(info.project.name === "iphone" ? 2 : 4);
+  expect(firstRow[1].x).toBeGreaterThan(firstRow[0].x);
   await nav(page, /Prompt library/);
   await expect(page.locator(".prompt-list-item")).toHaveCount(5);
   await expect(page.getByLabel("Instructions", { exact: false })).toHaveCount(0);
