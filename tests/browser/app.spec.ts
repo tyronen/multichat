@@ -101,30 +101,33 @@ async function setup(page: Page) {
   await page.route("**/api/turn", async (route) => {
     const body = route.request().postDataJSON();
     const c = state.conversations.find((c) => c.id === body.conversation_id);
-    c.title = body.content ?? "A fresh answer";
     c.version++;
     const gid = randomUUID();
     const rev = state.revisions.find((r) => r.prompt_id === c.prompt_id)!;
-    state.messages.push(
-      {
+    let seq = state.messages
+      .filter((m) => m.conversation_id === c.id)
+      .reduce((max, m) => Math.max(max, m.seq), 0);
+    if (body.content) {
+      c.title = body.content;
+      state.messages.push({
         id: randomUUID(),
         conversation_id: c.id,
-        seq: 1,
+        seq: ++seq,
         role: "user",
-        content: body.content ?? "Question",
+        content: body.content,
         generation_id: null,
         created_at: now,
-      },
-      {
-        id: randomUUID(),
-        conversation_id: c.id,
-        seq: 2,
-        role: "assistant",
-        content: "A thoughtful **answer** for your notebook.",
-        generation_id: gid,
-        created_at: now,
-      },
-    );
+      });
+    }
+    state.messages.push({
+      id: randomUUID(),
+      conversation_id: c.id,
+      seq: ++seq,
+      role: "assistant",
+      content: "A thoughtful **answer** for your notebook.",
+      generation_id: gid,
+      created_at: now,
+    });
     state.generations.push({
       id: gid,
       conversation_id: c.id,
@@ -196,19 +199,26 @@ test("editing a user message cancels safely or drops all later messages while ke
     if (request.url().endsWith("/api/turn")) turnRequests.push(request.postDataJSON());
   });
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
-  await expect(page.locator(".message")).toHaveCount(1);
+  await expect(page.locator(".message")).toHaveCount(2);
   await expect(page.locator(".message.user")).toContainText("Revised question");
-  await expect(
-    page.getByRole("button", { name: "Generate a response", exact: true }),
-  ).toBeVisible();
+  await expect(page.locator(".message.assistant")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Generate a response", exact: true })).toHaveCount(
+    0,
+  );
   expect(state.messages[0].content).toBe("Revised question\nWith more detail.");
-  expect(state.usage).toHaveLength(1);
-  expect(state.generations).toHaveLength(1);
-  expect(turnRequests).toEqual([]);
+  expect(state.messages).toHaveLength(2);
+  expect(state.usage).toHaveLength(2);
+  expect(state.generations).toHaveLength(2);
+  expect(turnRequests).toHaveLength(1);
+  expect(turnRequests[0]).toMatchObject({
+    model: "~z-ai/glm-flash-latest",
+    reasoning: "low",
+  });
+  expect((turnRequests[0] as { content?: string }).content).toBeUndefined();
   await page.reload();
-  await expect(page.locator(".message")).toHaveCount(1);
+  await expect(page.locator(".message")).toHaveCount(2);
   await expect(page.locator(".message.user")).toContainText("Revised question");
-  expect(c.version).toBe(3);
+  expect(c.version).toBe(4);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
@@ -403,7 +413,9 @@ test("private login, recovery, and responsive layout", async ({ page }, info) =>
   await expect(page.getByRole("link", { name: /Open Supabase dashboard/ })).toBeVisible();
 });
 
-test("prompt edits, model switching, conversation costs, and rewind", async ({ page }, info) => {
+test("prompt edits, model switching, conversation costs, and regeneration", async ({
+  page,
+}, info) => {
   const state = await setup(page);
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -450,18 +462,20 @@ test("prompt edits, model switching, conversation costs, and rewind", async ({ p
   await page.screenshot({ path: `test-results/${info.project.name}-prompts.png`, fullPage: true });
   await nav(page, /What makes a useful question/);
   await expect(page.getByText(/Live prompt, version 2/)).toBeVisible();
-  await page
-    .getByRole("button", { name: "Keep through this message", exact: true })
-    .first()
-    .click();
-  await page.getByRole("button", { name: "Rewind", exact: true }).click();
-  await expect(
-    page.getByRole("button", { name: "Generate a response", exact: true }),
-  ).toBeVisible();
-  expect(state.usage.length).toBe(1);
-  expect(state.messages.length).toBe(1);
+  const regenerated = page.waitForRequest(
+    (request) => request.url().endsWith("/api/turn") && !(request.postDataJSON() as any).content,
+  );
+  await page.getByRole("button", { name: "Regenerate this response", exact: true }).click();
+  await page.getByRole("button", { name: "Regenerate", exact: true }).click();
+  expect((await regenerated).postDataJSON()).toMatchObject({
+    model: "qwen/qwen4-max",
+    reasoning: "none",
+  });
+  await expect(page.locator(".message.assistant")).toHaveCount(1);
+  expect(state.usage.length).toBe(2);
+  expect(state.messages.length).toBe(2);
   await nav(page, /Settings & usage/);
-  await expect(page.getByText("$0.0038", { exact: true })).toBeVisible();
+  await expect(page.getByText("$0.0076", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(errors).toEqual([]);
 });

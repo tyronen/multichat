@@ -163,7 +163,7 @@ export default function ChatApp() {
       const tick = ++sequence.current;
       try {
         const state = await request<State>("/api/data" + (id ? "?conversation_id=" + id : ""));
-        if (tick !== sequence.current) return;
+        if (tick !== sequence.current) return undefined;
         setData(state);
         // Replace the live reply and its saved copy in the same render. Clearing
         // it before this request finishes collapses the page and clamps scrolling.
@@ -174,8 +174,9 @@ export default function ChatApp() {
           setError("");
           setPromptId(state.prompts.find((p: Prompt) => !p.archived)?.id);
         }
+        return state;
       } catch (e) {
-        if (tick !== sequence.current) return;
+        if (tick !== sequence.current) return undefined;
         if (e instanceof RequestError && e.status === 401) {
           setData(EMPTY);
           setGate("login");
@@ -183,6 +184,7 @@ export default function ChatApp() {
           setGate("recovery");
           setError(e instanceof Error ? e.message : "Connection unavailable.");
         } else problem(e);
+        return undefined;
       }
     },
     [clearReply, problem, streamingRef],
@@ -342,14 +344,14 @@ export default function ChatApp() {
       if (!draft) setDraft(p?.starter ?? "");
     }
   }
-  async function send(regenerate = false) {
-    if (streaming || busy || hasActive || messageEdit || (!regenerate && !draft.trim())) return;
+  async function send(regenerate = false, conversationOverride?: Conversation) {
+    if (streaming || busy || hasActive || (!regenerate && (messageEdit || !draft.trim()))) return;
     if (!modelFor(model)) {
       setError("Choose a configured model.");
       return;
     }
     setError("");
-    let target = conversation;
+    let target = conversationOverride ?? conversation;
     let accepted = false;
     const content = draft.trim();
     const originalDraft = draft;
@@ -407,39 +409,64 @@ export default function ChatApp() {
     cancel();
     if (!streaming) await load(selectedRef.current);
   }
+  async function regenerate() {
+    // Reload first so the turn posts the version written by the rewind or edit.
+    const state = await load(selectedRef.current);
+    const target = state?.conversations.find((c) => c.id === selectedRef.current);
+    if (target) await send(true, target);
+  }
   async function rewind(message: Message) {
     if (!conversation) return;
+    const user = visibleMessages.filter((m) => m.role === "user" && m.seq < message.seq).at(-1);
+    if (!user) {
+      setNotice("This response has no earlier question to regenerate from.");
+      return;
+    }
     setConfirm({
-      text: "Keep this message and discard everything after it? Spending already incurred will remain in the total.",
+      text: "Discard this response and everything after it, then generate a new response with the selected model and reasoning? Spending already incurred stays in the total.",
       run: () => {
         setConfirm(null);
         setMessageEdit(undefined);
         cancel();
-        void mutate({
-          action: "rewind",
-          conversation_id: conversation.id,
-          version: conversation.version,
-          message_id: message.id,
-        }).catch(() => {});
+        void (async () => {
+          try {
+            await mutate(
+              {
+                action: "rewind",
+                conversation_id: conversation.id,
+                version: conversation.version,
+                message_id: user.id,
+              },
+              false,
+            );
+            await regenerate();
+          } catch {
+            // The confirmation can be retried after a conflict refresh.
+          }
+        })();
       },
     });
   }
   async function saveMessageEdit() {
     if (!messageEdit || busy || streaming || hasActive) return;
     try {
-      await mutate({
-        action: "message_edit",
-        conversation_id: messageEdit.conversationId,
-        version: messageEdit.version,
-        message_id: messageEdit.id,
-        content: messageEdit.content,
-      });
-      setMessageEdit(undefined);
-      clearScroll();
-      setNotice("Message updated. Later messages were removed.");
+      await mutate(
+        {
+          action: "message_edit",
+          conversation_id: messageEdit.conversationId,
+          version: messageEdit.version,
+          message_id: messageEdit.id,
+          content: messageEdit.content,
+        },
+        false,
+      );
     } catch {
       // Keep the edit available when saving fails, including a stale-version conflict.
+      return;
     }
+    setMessageEdit(undefined);
+    clearScroll();
+    await regenerate();
   }
   async function logout() {
     try {
@@ -808,15 +835,17 @@ export default function ChatApp() {
                               >
                                 <Copy size={14} />
                               </button>
-                              <button
-                                className="icon"
-                                title="Keep through this message"
-                                aria-label="Keep through this message"
-                                disabled={busy}
-                                onClick={() => void rewind(m)}
-                              >
-                                <RotateCcw size={14} />
-                              </button>
+                              {m.role === "assistant" && (
+                                <button
+                                  className="icon"
+                                  title="Regenerate this response"
+                                  aria-label="Regenerate this response"
+                                  disabled={busy || streaming || hasActive}
+                                  onClick={() => void rewind(m)}
+                                >
+                                  <RotateCcw size={14} />
+                                </button>
+                              )}
                               {m.role === "user" && (
                                 <button
                                   className="icon"
@@ -863,8 +892,9 @@ export default function ChatApp() {
                                 aria-describedby="message-edit-help"
                               />
                               <p id="message-edit-help">
-                                Saving removes all later messages from this conversation and its
-                                context. Spending already incurred stays in the total.
+                                Saving removes all later messages, then regenerates the response
+                                with the selected model. Spending already incurred stays in the
+                                total.
                               </p>
                               <div className="message-editor-actions">
                                 <button
@@ -972,10 +1002,7 @@ export default function ChatApp() {
                       generationsById.get(visibleMessages.at(-1)?.generation_id ?? "")?.status ??
                         "",
                     ) && (
-                      <p className="retry-hint">
-                        To try again, rewind to the preceding user message, then generate a
-                        response.
-                      </p>
+                      <p className="retry-hint">To try again, choose Regenerate this response.</p>
                     )}
                 </div>
               )}
@@ -1111,16 +1138,16 @@ export default function ChatApp() {
       )}
       {confirm && (
         <div className="modal-shade">
-          <div className="modal" role="dialog" aria-modal="true" aria-label="Confirm rewind">
+          <div className="modal" role="dialog" aria-modal="true" aria-label="Confirm regenerate">
             <RotateCcw size={25} />
-            <h2>Rewind this conversation?</h2>
+            <h2>Regenerate this response?</h2>
             <p>{confirm.text}</p>
             <div className="modal-actions">
               <button className="secondary" onClick={() => setConfirm(null)}>
                 Cancel
               </button>
               <button className="primary" onClick={confirm.run}>
-                Rewind
+                Regenerate
               </button>
             </div>
           </div>

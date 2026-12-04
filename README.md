@@ -232,9 +232,9 @@ The starter message is prefilled for new chats. To restore earlier text, use **V
 
 ### Rewind or regenerate
 
-On a message, choose **Keep through this message** and confirm. It keeps that message and discards everything after it. To regenerate a response, rewind to its preceding user message, optionally change the model or prompt, then choose **Generate a response**. Spending already incurred stays in the totals.
+On an assistant response, choose **Regenerate this response** and confirm. It discards that response and everything after it, then generates a new response using the currently selected model and reasoning. Spending already incurred stays in the totals.
 
-To revise a user message, stop any active response and choose **Edit message**, then **Save changes**. This discards later messages from the chat and future model context while retaining incurred costs. Choose **Generate a response** when ready. If another device changes the conversation before you save, the app rejects the edit and keeps your draft available to copy.
+To revise a user message, stop any active response and choose **Edit message**, then **Save changes**. Saving discards that message's later turns and immediately regenerates the assistant response with the selected model and reasoning, while retaining incurred costs. If another device changes the conversation before you save, the app rejects the edit and keeps your draft available to copy.
 
 Use **Stop response** to interrupt generation. Locking the phone, closing the app or losing connectivity can also interrupt it. Reopen the chat to retrieve saved text. Background completion is not guaranteed, and the app never silently repeats a paid call.
 
