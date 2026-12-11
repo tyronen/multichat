@@ -28,6 +28,7 @@ export function PromptEditor({
   const [revisions, setRevisions] = useState(false);
   const [localError, setLocalError] = useState("");
   const selected = data.prompts.find((p) => p.id === editing);
+  const isBase = selected?.kind === "base";
   const uses = data.conversations.filter((c) => c.prompt_id === editing).length;
   const initialise = useCallback((p?: Prompt) => {
     setTitle(p?.title ?? "");
@@ -49,9 +50,9 @@ export function PromptEditor({
     try {
       const p = await onSave({
         ...(baseId ? { id: baseId, version: baseVersion } : {}),
-        title,
+        title: isBase ? "Base" : title,
         instructions,
-        starter,
+        starter: isBase ? "" : starter,
       });
       initialise(p);
     } catch (e) {
@@ -82,19 +83,27 @@ export function PromptEditor({
         </div>
         <label className="title-label">
           Name
-          <input
-            placeholder="Give your prompt a name"
-            value={title}
-            maxLength={120}
-            onChange={(e) => {
-              setTitle(e.target.value);
-              setDirty(true);
-            }}
-          />
+          {isBase ? (
+            <input value="Base" maxLength={120} disabled aria-label="Name" />
+          ) : (
+            <input
+              placeholder="Give your prompt a name"
+              value={title}
+              maxLength={120}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                setDirty(true);
+              }}
+            />
+          )}
         </label>
         <label>
           Instructions
-          <span className="field-help">How should the assistant approach this conversation?</span>
+          <span className="field-help">
+            {isBase
+              ? "Prepended to every conversation's prompt."
+              : "How should the assistant approach this conversation?"}
+          </span>
           <textarea
             className="instructions"
             placeholder="Be a thoughtful thinking partner…"
@@ -106,27 +115,33 @@ export function PromptEditor({
             }}
           />
         </label>
-        <label>
-          Starter message <span className="optional">optional</span>
-          <span className="field-help">Prefilled once when you start a new conversation.</span>
-          <textarea
-            rows={3}
-            placeholder="Something to get the conversation started"
-            value={starter}
-            maxLength={20000}
-            onChange={(e) => {
-              setStarter(e.target.value);
-              setDirty(true);
-            }}
-          />
-        </label>
+        {!isBase && (
+          <label>
+            Starter message <span className="optional">optional</span>
+            <span className="field-help">Prefilled once when you start a new conversation.</span>
+            <textarea
+              rows={3}
+              placeholder="Something to get the conversation started"
+              value={starter}
+              maxLength={20000}
+              onChange={(e) => {
+                setStarter(e.target.value);
+                setDirty(true);
+              }}
+            />
+          </label>
+        )}
         {selected && (
           <div className="live-warning">
             <span className="status-dot" />
-            <span>
-              Used by {uses} conversation{uses === 1 ? "" : "s"}. Saving applies to their next
-              turns.
-            </span>
+            {isBase ? (
+              <span>Applies to every conversation. Saving applies to their next turns.</span>
+            ) : (
+              <span>
+                Used by {uses} conversation{uses === 1 ? "" : "s"}. Saving applies to their next
+                turns.
+              </span>
+            )}
           </div>
         )}
         {selected && baseVersion !== selected.version && (
@@ -140,7 +155,7 @@ export function PromptEditor({
           </p>
         )}
         <div className="editor-actions">
-          {selected && (
+          {selected && !isBase && (
             <>
               <button
                 className="text-button"
@@ -175,7 +190,7 @@ export function PromptEditor({
             {busy ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />} Save prompt
           </button>
         </div>
-        {selected && !selected.archived && (
+        {selected && !selected.archived && !isBase && (
           <button className="start-with-prompt" onClick={() => onStart(selected)}>
             Start a conversation with this prompt <ArrowUpRight size={14} />
           </button>
@@ -197,9 +212,9 @@ export function PromptEditor({
                     onClick={() => {
                       if (dirty && !window.confirm("Replace your unsaved text with this revision?"))
                         return;
-                      setTitle(r.title);
+                      setTitle(isBase ? "Base" : r.title);
                       setInstructions(r.instructions);
-                      setStarter(r.starter);
+                      setStarter(isBase ? "" : r.starter);
                       setBaseId(selected.id);
                       setBaseVersion(selected.version);
                       setDirty(true);

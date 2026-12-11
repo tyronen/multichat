@@ -112,7 +112,7 @@ export default function ChatApp() {
       lastUsedByPrompt.set(prompt_id, Math.max(lastUsed, Date.parse(updated_at)));
     }
     return data.prompts
-      .filter((prompt) => !prompt.archived)
+      .filter((prompt) => prompt.kind !== "base" && !prompt.archived)
       .sort(
         (a, b) =>
           (lastUsedByPrompt.get(b.id) ?? neverUsed) - (lastUsedByPrompt.get(a.id) ?? neverUsed),
@@ -172,7 +172,7 @@ export default function ChatApp() {
         setGate("ready");
         if (initial) {
           setError("");
-          setPromptId(state.prompts.find((p: Prompt) => !p.archived)?.id);
+          setPromptId(state.prompts.find((p: Prompt) => p.kind !== "base" && !p.archived)?.id);
         }
         return state;
       } catch (e) {
@@ -606,7 +606,7 @@ export default function ChatApp() {
             }}
           >
             <Library size={18} /> Prompt library{" "}
-            <span>{data.prompts.filter((p) => !p.archived).length}</span>
+            <span>{data.prompts.filter((p) => p.kind !== "base" && !p.archived).length}</span>
           </button>
           <button
             className={view === "settings" ? "nav-item active" : "nav-item"}
@@ -737,7 +737,7 @@ export default function ChatApp() {
             onError={problem}
             onImport={async (value) => {
               await mutate(value);
-              setNotice("Backup imported as new prompts and conversations.");
+              setNotice("Backup imported, replacing existing data.");
             }}
             onReconcile={async () => {
               await request("/api/reconcile", {});
@@ -1102,7 +1102,9 @@ export default function ChatApp() {
                   >
                     {!currentPrompt && <option value="">Choose a prompt</option>}
                     {data.prompts
-                      .filter((p) => !p.archived || p.id === currentPrompt?.id)
+                      .filter(
+                        (p) => p.kind !== "base" && (!p.archived || p.id === currentPrompt?.id),
+                      )
                       .map((p) => (
                         <option key={p.id} value={p.id}>
                           {p.title}

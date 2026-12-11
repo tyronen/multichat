@@ -1,5 +1,6 @@
 export interface Prompt {
   id: string;
+  kind: "chat" | "base";
   title: string;
   instructions: string;
   starter: string;
@@ -34,6 +35,7 @@ export interface Generation {
   conversation_id: string;
   model: string;
   prompt_revision_id: string;
+  base_revision_id: string | null;
   status: GenerationStatus;
   provider_id: string | null;
   error: string | null;

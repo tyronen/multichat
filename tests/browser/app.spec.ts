@@ -2,9 +2,22 @@ import { expect, test, type Page } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 const now = "2026-10-17T12:00:00.000Z";
 function fixture() {
-  const prompts = ["Everyday", "Thinking partner", "Writing desk", "Research", "Planning"].map(
-    (title, i) => ({
+  const base = {
+    id: randomUUID(),
+    kind: "base",
+    title: "Base",
+    instructions: "",
+    starter: "",
+    version: 1,
+    archived: false,
+    created_at: now,
+    updated_at: now,
+  };
+  const prompts = [
+    base,
+    ...["Everyday", "Thinking partner", "Writing desk", "Research", "Planning"].map((title, i) => ({
       id: randomUUID(),
+      kind: "chat",
       title,
       instructions: [
         "Be a thoughtful, clear, and useful conversational partner. Answer directly.",
@@ -16,8 +29,8 @@ function fixture() {
       archived: false,
       created_at: now,
       updated_at: now,
-    }),
-  );
+    })),
+  ];
   return {
     prompts,
     revisions: prompts.map((p) => ({ ...p, id: randomUUID(), prompt_id: p.id })),
@@ -47,6 +60,7 @@ async function setup(page: Page) {
         Object.assign(p, body, { version: p.version + 1 });
       } else {
         p = {
+          kind: "chat",
           ...body,
           id: randomUUID(),
           version: 1,
@@ -331,7 +345,7 @@ test("maths renders with local fonts and wide equations scroll without widening 
     id: randomUUID(),
     title: "Maths rendering",
     version: 1,
-    prompt_id: state.prompts[0].id,
+    prompt_id: state.prompts[1].id,
     model: "~z-ai/glm-flash-latest",
     created_at: now,
     updated_at: now,
@@ -458,7 +472,7 @@ test("prompt edits, model switching, conversation costs, and regeneration", asyn
     .fill("Ask clear questions and challenge my assumptions.");
   await page.getByRole("button", { name: "Save prompt", exact: true }).click();
   await expect(page.getByText(/Prompt saved. Linked conversations/)).toBeVisible();
-  expect(state.prompts[0].version).toBe(2);
+  expect(state.prompts[1].version).toBe(2);
   await page.screenshot({ path: `test-results/${info.project.name}-prompts.png`, fullPage: true });
   await nav(page, /What makes a useful question/);
   await expect(page.getByText(/Live prompt, version 2/)).toBeVisible();
@@ -597,7 +611,7 @@ test("recent prompts share rows and editing has its own screen", async ({ page }
   const research = {
     id: randomUUID(),
     title: "Research conversation",
-    prompt_id: state.prompts[3].id,
+    prompt_id: state.prompts[4].id,
     model: "~z-ai/glm-flash-latest",
     version: 1,
     created_at: now,
@@ -607,10 +621,10 @@ test("recent prompts share rows and editing has its own screen", async ({ page }
     ...research,
     id: randomUUID(),
     title: "Writing conversation",
-    prompt_id: state.prompts[2].id,
+    prompt_id: state.prompts[3].id,
     updated_at: "2026-10-18T12:00:00.000Z",
   });
-  state.prompts[3].starter = "Find the relevant sources.";
+  state.prompts[4].starter = "Find the relevant sources.";
 
   await page.goto("/");
   const cards = page.locator(".prompt-card");
@@ -642,7 +656,7 @@ test("recent prompts share rows and editing has its own screen", async ({ page }
   expect(firstRow).toHaveLength(info.project.name === "iphone" ? 2 : 4);
   expect(firstRow[1].x).toBeGreaterThan(firstRow[0].x);
   await nav(page, /Prompt library/);
-  await expect(page.locator(".prompt-list-item")).toHaveCount(5);
+  await expect(page.locator(".prompt-list-item")).toHaveCount(6);
   await expect(page.getByLabel("Instructions", { exact: false })).toHaveCount(0);
   await page.getByRole("button", { name: "New prompt", exact: true }).click();
   await expect(page.getByRole("heading", { name: "New prompt", exact: true })).toBeVisible();
@@ -664,7 +678,7 @@ for (const refreshFails of [false, true]) {
       id: randomUUID(),
       title: "Reading a long reply",
       version: 1,
-      prompt_id: state.prompts[0].id,
+      prompt_id: state.prompts[1].id,
       model: "qwen/qwen4-max",
       created_at: now,
       updated_at: now,

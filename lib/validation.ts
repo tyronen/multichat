@@ -71,7 +71,17 @@ export const backupSchema = z
     format: z.literal("multichat-v1"),
     data: z.object({
       prompts: z
-        .array(z.object({ id, title, instructions, starter, version, archived: z.boolean() }))
+        .array(
+          z.object({
+            id,
+            kind: z.enum(["chat", "base"]).default("chat"),
+            title,
+            instructions,
+            starter,
+            version,
+            archived: z.boolean(),
+          }),
+        )
         .max(500),
       revisions: z
         .array(
@@ -111,6 +121,7 @@ export const backupSchema = z
             conversation_id: id,
             model: z.string().min(1).max(150),
             prompt_revision_id: id,
+            base_revision_id: id.nullable().optional(),
             status: z.enum([
               "pending",
               "streaming",
@@ -150,6 +161,19 @@ export const backupSchema = z
       r = new Set(d.revisions.map((x) => x.id)),
       c = new Set(d.conversations.map((x) => x.id)),
       g = new Map(d.generations.map((x) => [x.id, x.conversation_id]));
+    const chatIds = new Set(d.prompts.filter((x) => x.kind !== "base").map((x) => x.id));
+    const bases = d.prompts.filter((x) => x.kind === "base");
+    if (bases.length > 1)
+      ctx.addIssue({ code: "custom", message: "Backup contains more than one Base prompt." });
+    if (
+      bases.some((x) => x.title !== "Base" || x.archived || x.starter !== "") ||
+      d.revisions.some(
+        (x) => bases.some((b) => b.id === x.prompt_id) && (x.title !== "Base" || x.starter !== ""),
+      ) ||
+      d.conversations.some((x) => !chatIds.has(x.prompt_id)) ||
+      d.generations.some((x) => x.base_revision_id != null && !r.has(x.base_revision_id))
+    )
+      ctx.addIssue({ code: "custom", message: "Backup contains an invalid Base prompt." });
     if (
       d.revisions.some((x) => !p.has(x.prompt_id)) ||
       d.conversations.some((x) => !p.has(x.prompt_id)) ||

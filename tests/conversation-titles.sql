@@ -4,9 +4,9 @@ insert into auth.users(id,email) values ('70db91f7-7e0a-4a70-a070-96e130562666',
 select set_config('request.jwt.claims','{"sub":"70db91f7-7e0a-4a70-a070-96e130562666","email":"tyrone.nicholas@gmail.com","role":"authenticated"}',true);
 set local role authenticated;
 do $$
-declare p jsonb; c jsonb; t jsonb; title_call jsonb; again jsonb; state jsonb; mid uuid; scenario text;
+declare state jsonb; p jsonb; c jsonb; t jsonb; title_call jsonb; again jsonb; state jsonb; mid uuid; scenario text;
 begin
- p:=public.pc_command('state')->'prompts'->0;
+  select x into p from jsonb_array_elements(public.pc_command('state')->'prompts') x where x->>'kind'='chat' limit 1;
  foreach scenario in array array['success','rewind','edit','pending','budget'] loop
   c:=public.pc_command('conversation_create',jsonb_build_object('prompt_id',p->>'id','model','~z-ai/glm-latest'));
   t:=public.pc_command('turn_begin',jsonb_build_object('conversation_id',c->>'id','version',1,'model','~z-ai/glm-latest','content','Help me prepare for a difficult discussion','request_id',gen_random_uuid(),'reserve','0.5','daily_budget','5','monthly_budget','20'));

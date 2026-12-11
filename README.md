@@ -39,17 +39,17 @@ cp .env.example .env.local
 
 Set these values in `.env.local`.
 
-| Variable | Value/purpose |
-| --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL` | Project API URL, such as `https://YOUR_PROJECT.supabase.co`. |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key from the project's API settings; not a secret/service-role key. |
-| `OWNER_EMAIL` | The single email address allowed to use the app. Must match the database configuration below. |
-| `OPENROUTER_API_KEY` | Server-only OpenRouter key. |
-| `AUTH_HANDOFF_SECRET` | Server-only random 32-byte base64url secret for mobile sign-in. Must match the database credential hash. |
-| `SUPABASE_DASHBOARD_URL` | Direct project dashboard URL, used for recovery links. |
-| `MAX_TURN_USD` | Maximum estimated cost per turn; default `0.50`. |
-| `DAILY_BUDGET_USD` | Daily allowance including pending reservations; default `5`. |
-| `MONTHLY_BUDGET_USD` | Monthly allowance including pending reservations; default `20`. |
+| Variable                               | Value/purpose                                                                                            |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`             | Project API URL, such as `https://YOUR_PROJECT.supabase.co`.                                             |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key from the project's API settings; not a secret/service-role key.                 |
+| `OWNER_EMAIL`                          | The single email address allowed to use the app. Must match the database configuration below.            |
+| `OPENROUTER_API_KEY`                   | Server-only OpenRouter key.                                                                              |
+| `AUTH_HANDOFF_SECRET`                  | Server-only random 32-byte base64url secret for mobile sign-in. Must match the database credential hash. |
+| `SUPABASE_DASHBOARD_URL`               | Direct project dashboard URL, used for recovery links.                                                   |
+| `MAX_TURN_USD`                         | Maximum estimated cost per turn; default `0.50`.                                                         |
+| `DAILY_BUDGET_USD`                     | Daily allowance including pending reservations; default `5`.                                             |
+| `MONTHLY_BUDGET_USD`                   | Monthly allowance including pending reservations; default `20`.                                          |
 
 For a **new instance**, generate the handoff secret once, then paste it into `.env.local`:
 
@@ -226,7 +226,11 @@ Responses render LaTeX maths with KaTeX. Use `$…$` or `\(…\)` inline and `$$
 
 ### Edit prompts
 
-In **Prompt library**, select **New prompt** or open an existing prompt. Saving affects the **next turn of every linked conversation**. In-flight responses retain their original instructions.
+In **Prompt library**, **Base** holds the instructions prepended to every conversation, followed by
+that conversation's prompt. Saving Base affects the next turn of all conversations. Its name,
+starter, and archive state are fixed; empty instructions turns it off. Select **New prompt** or
+open an existing prompt to edit chat prompts. Saving affects the **next turn of every linked
+conversation**. In-flight responses retain their original instructions.
 
 The starter message is prefilled for new chats. To restore earlier text, use **Version history → Load revision**, then **Save prompt**. Duplication creates an independent prompt. Archiving hides the prompt from new-chat choices and preserves existing conversations.
 
@@ -244,24 +248,24 @@ Every assistant turn shows its charge and cumulative conversation cost in USD. T
 
 Budgets use UTC days and months. Adjust the limits in the environment and redeploy. Database ceilings are $50/day, $500/month and 12 generation starts/minute. Preflight rejects turns whose estimated maximum exceeds the per-turn limit and keeps history intact. OpenRouter stops the tool loop after four steps or when reported spending reaches the turn estimate. It can still execute pending tools and generate a final answer, so actual charges can exceed the estimate and reservation. The reported charge counts toward later budget checks.
 
-In **Settings & usage**, change text size, inspect usage, export a JSON backup or import one. Imports create independent copies; they do not replace existing records, and imported historical costs count toward usage/budgets. The conversation header's download button exports that chat as Markdown. Use **Sign out** to end the app session.
+In **Settings & usage**, change text size, inspect usage, export a JSON backup or import one. Imports replace all existing prompts, conversations, generations, messages, and usage with the backup contents; imported historical costs count toward usage and budgets. Older backups without a Base prompt gain an empty one on import. The conversation header's download button exports that chat as Markdown. Use **Sign out** to end the app session.
 
 The app server, OpenRouter and the selected model provider process chat plaintext. Chat and title requests deny model-provider data collection. Web tool backends process queries and URLs under their own policies. Chats stay out of browser storage and the offline cache. Exported backups contain private content.
 
 ## Troubleshooting
 
-| Problem | What to do |
-| --- | --- |
-| “Please wait before requesting another email” | Check Supabase Auth logs for the hourly quota or per-user cooldown. [Email limits](#email-delivery-and-limits) |
-| Google cannot sign in | Check the owner account, existing test-user entry, Google client, Supabase provider and callback. [Google setup](#configure-google-sign-in) |
+| Problem                                        | What to do                                                                                                                                                                                                                      |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| “Please wait before requesting another email”  | Check Supabase Auth logs for the hourly quota or per-user cooldown. [Email limits](#email-delivery-and-limits)                                                                                                                  |
+| Google cannot sign in                          | Check the owner account, existing test-user entry, Google client, Supabase provider and callback. [Google setup](#configure-google-sign-in)                                                                                     |
 | Link expired or approval did not reach the app | Return to the requesting app within ten minutes or choose **Open MultiChat** after same-window approval. Reload to get the current app. If needed, check the callbacks and handoff secret/hash before starting a fresh sign-in. |
-| Approval was rejected by the browser | Reload the approval page. For persistent failures, check the [approval form's origin handling](AGENTS.md#trace-google-and-email-sign-in). |
-| Localhost and production show different chats | Confirm both apps use the same Supabase project and owner, then refresh. |
-| “This app is private” | Confirm the sign-in address, `OWNER_EMAIL` and `public.pc_config.owner_email` agree. |
-| Database unavailable | Use **Open Supabase dashboard**. If paused, resume the project, wait for it to become ready and retry. Other connectivity failures can produce the same recovery screen. |
-| Costs remain pending | Refresh costs in Settings. Some failures never expose enough provider metadata to resolve automatically; the app keeps the reservation instead of inventing a charge. |
-| Model unavailable or preflight rejected | Choose another configured model, shorten/rewind the conversation, or review the spending limit. Check OpenRouter credits and model availability. |
-| Server configuration incomplete | Check `.env.local` or Vercel Production variables and restart/redeploy. `/api/health` checks only basic variable presence, not all integrations. |
+| Approval was rejected by the browser           | Reload the approval page. For persistent failures, check the [approval form's origin handling](AGENTS.md#trace-google-and-email-sign-in).                                                                                       |
+| Localhost and production show different chats  | Confirm both apps use the same Supabase project and owner, then refresh.                                                                                                                                                        |
+| “This app is private”                          | Confirm the sign-in address, `OWNER_EMAIL` and `public.pc_config.owner_email` agree.                                                                                                                                            |
+| Database unavailable                           | Use **Open Supabase dashboard**. If paused, resume the project, wait for it to become ready and retry. Other connectivity failures can produce the same recovery screen.                                                        |
+| Costs remain pending                           | Refresh costs in Settings. Some failures never expose enough provider metadata to resolve automatically; the app keeps the reservation instead of inventing a charge.                                                           |
+| Model unavailable or preflight rejected        | Choose another configured model, shorten/rewind the conversation, or review the spending limit. Check OpenRouter credits and model availability.                                                                                |
+| Server configuration incomplete                | Check `.env.local` or Vercel Production variables and restart/redeploy. `/api/health` checks only basic variable presence, not all integrations.                                                                                |
 
 ## Development checks
 

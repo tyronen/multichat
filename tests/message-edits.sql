@@ -7,7 +7,8 @@ do $$
 declare state jsonb; p jsonb; c jsonb; other_chat jsonb; t jsonb;
  edited_id uuid; assistant_id uuid; late jsonb; payload jsonb; bad jsonb;
 begin
- state:=public.pc_command('state'); p:=state->'prompts'->0;
+ state:=public.pc_command('state');
+ select x into p from jsonb_array_elements(state->'prompts') x where x->>'kind'='chat' limit 1;
  c:=public.pc_command('conversation_create',jsonb_build_object('prompt_id',p->>'id','model','~z-ai/glm-latest'));
  t:=public.pc_command('turn_begin',jsonb_build_object('conversation_id',c->>'id','version',1,'model','~z-ai/glm-latest','content','Keep this question','request_id',gen_random_uuid(),'reserve','0.1','daily_budget','5','monthly_budget','20'));
  perform public.pc_command('finish',jsonb_build_object('generation_id',t->>'generation_id','status','completed','content','Keep this answer','cost','0.000123456789'));

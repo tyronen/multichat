@@ -77,7 +77,7 @@ export function SettingsView({
         </div>
         <div>
           <span className="eyebrow">PROMPTS</span>
-          <strong>{data.prompts.filter((p) => !p.archived).length}</strong>
+          <strong>{data.prompts.filter((p) => p.kind !== "base" && !p.archived).length}</strong>
           <small>Ready for the next question</small>
         </div>
       </div>
@@ -148,8 +148,8 @@ export function SettingsView({
         <div>
           <h2>Take your notebook with you</h2>
           <p>
-            Export all conversations, prompt revisions, and usage. Imports add independent copies
-            without replacing existing data.
+            Export all conversations, prompt revisions, and usage. Import replaces all existing
+            prompts, conversations, and usage with the backup contents.
           </p>
         </div>
         <div className="settings-buttons">
@@ -183,7 +183,7 @@ export function SettingsView({
                 }
                 if (
                   window.confirm(
-                    "Import this backup as new prompts and conversations? Recorded costs will be included in usage totals.",
+                    "Replace all existing prompts, conversations, and usage with this backup?",
                   )
                 )
                   void run(async () => onImport(JSON.parse(await f.text())));
