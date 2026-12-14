@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { openChatTurn } from "../lib/chat-turn";
 import { readSSE } from "../lib/core";
-import { MODELS } from "../lib/models";
+import { MODELS, reasoningOptionsFor } from "../lib/models";
 
 function fixture() {
   const body = {
@@ -11,7 +11,7 @@ function fixture() {
     request_id: randomUUID(),
     version: 1,
     model: MODELS[0].id,
-    reasoning: "low" as const,
+    reasoning: reasoningOptionsFor(MODELS[0].id)[0],
     content: "Next question",
   };
   const generationId = randomUUID();

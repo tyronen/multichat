@@ -28,8 +28,7 @@ test("picker estimate weights cached input and output per million total tokens",
 
 test("picker sorts by blended cost and defaults to the cheapest model", () => {
   assert.equal(DEFAULT_MODEL, MODELS[0].id);
-  assert.equal(MODELS[0].id, "~z-ai/glm-flash-latest");
-  assert.equal(MODELS[0].estimatedPricePerMillion.toFixed(3), "0.044");
+  assert.ok(MODELS.length > 0);
   assert.equal(new Set(MODELS.map((m) => m.id)).size, MODELS.length);
   assert.ok(
     MODELS.every(
@@ -41,24 +40,9 @@ test("picker sorts by blended cost and defaults to the cheapest model", () => {
   );
 });
 
-test("added models pass conversation and turn validation with exact OpenRouter IDs", () => {
+test("every generated model passes conversation and turn validation with its exact OpenRouter ID", () => {
   const id = "c9fe8a58-a705-4e72-a34c-8b383c36e739";
-  for (const model of [
-    "xiaomi/mimo-v2.6-flash",
-    "~z-ai/glm-flash-latest",
-    "~deepseek/deepseek-flash-latest",
-    "qwen/qwen3.8-flash",
-    "moonshotai/kimi-k3.1-pro",
-    "meta/muse-spark-1.3",
-    "meta/muse-ember",
-    "qwen/qwen4-max",
-    "google/gemini-3.8-flash",
-    "google/gemini-4-hydrogen",
-    "~openai/gpt-sol-latest",
-    "~openai/gpt-terra-latest",
-    "~openai/gpt-luna-latest",
-    "~anthropic/claude-haiku-latest",
-  ]) {
+  for (const { id: model } of MODELS) {
     assert.equal(
       actionSchema.safeParse({ action: "conversation_create", prompt_id: id, model }).success,
       true,
@@ -81,7 +65,7 @@ test("replaced models cannot start new conversations or turns", () => {
   for (const model of [
     "meta/muse-spark-1.3-contributor",
     "qwen/qwen3.8-max-0902",
-    "moonshotai/kimi-k3",
+    "~z-ai/glm-flash-latest",
     "google/gemini-4-argon",
   ]) {
     assert.equal(
@@ -102,7 +86,7 @@ test("replaced models cannot start new conversations or turns", () => {
 });
 
 test("reasoning options start with the least effort and respect mandatory reasoning", () => {
-  assert.deepEqual(reasoningOptionsFor("~z-ai/glm-flash-latest"), ["low", "high", "max"]);
+  assert.deepEqual(reasoningOptionsFor("z-ai/glm-5.3-flash"), ["low", "high", "max"]);
   assert.deepEqual(reasoningOptionsFor("meta/muse-spark-1.3"), [
     "minimal",
     "low",

@@ -10,7 +10,7 @@ playwright-report/
 .vercel
 .mcp.json
 supabase/.temp/
-
+lib/models.generated.ts
 .next-handoff-test/
 *.csv
 .clean/

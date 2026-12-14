@@ -214,9 +214,9 @@ Choose a prompt, write a message and tap **Send**. On Mac, use **⌘ Enter** or 
 
 The **Reasoning** dropdown starts at the least supported option. Optional reasoning can be disabled. Your choice applies to upcoming responses and regenerations until you switch models or reload.
 
-New chats default to the cheapest model by the picker's blended estimate. The model list, reasoning options and pricing snapshot live in [lib/models.ts](lib/models.ts).
+New chats default to the cheapest model by the picker's blended estimate. The allowlist lives in [models.txt](models.txt); `npm run models:generate`, which also runs during `npm run build`, fetches each model's current OpenRouter metadata into [lib/models.generated.ts](lib/models.generated.ts). Pricing helpers and reasoning rules stay in [lib/models.ts](lib/models.ts).
 
-The picker sorts by estimated USD per million **input and output tokens combined**, assuming a **3.48:1 input/output ratio** and **53.9% input cache hit rate**. It uses base advertised rates from the checked-in pricing snapshot and excludes tool and cache-write fees. Preflight checks current pricing and capacity. [OpenRouter model catalogue](https://openrouter.ai/api/v1/models)
+The picker sorts by estimated USD per million **input and output tokens combined**, assuming a **3.48:1 input/output ratio** and **53.9% input cache hit rate**. It uses base advertised rates from the catalogue fetched at build time and excludes tool and cache-write fees. Preflight checks current pricing and capacity. [OpenRouter model catalogue](https://openrouter.ai/api/v1/models)
 
 Chat models can search the web and read URLs through OpenRouter, using the app's existing API key. OpenRouter bounds results and fetched text when the engine supports those controls. [Web Search](https://openrouter.ai/docs/guides/features/server-tools/web-search) · [Web Fetch](https://openrouter.ai/docs/guides/features/server-tools/web-fetch)
 
@@ -275,6 +275,8 @@ npm run test:auth
 npm run build
 npm run typecheck
 ```
+
+`npm run build` first runs `npm run models:generate`, which needs access to the public OpenRouter catalogue and rewrites [lib/models.generated.ts](lib/models.generated.ts) when [models.txt](models.txt) changes.
 
 The auth harness requires Google Chrome and starts a local fixture server on port **3001**. It covers email handoff, Google popup and same-window return, approval forms and one-time session claims, with no real emails or Google requests. Run it separately from build/typecheck because it temporarily adjusts generated Next type paths.
 
