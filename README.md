@@ -4,14 +4,6 @@ A private chat app for a Mac browser or an iPhone Home Screen. It supports edita
 
 See [AGENTS.md](AGENTS.md) for the codebase guide.
 
-## Returning to the existing installation
-
-- **App:** [multichat-topaz.vercel.app](https://multichat-topaz.vercel.app)
-- **Vercel project:** `multichat` under `tyronenicholas-7726s-projects`
-- **Supabase project:** `vwnoukiccjbwhfbwsypg` in `tyronen's Org`, London. API origin `https://vwnoukiccjbwhfbwsypg.supabase.co`. [Dashboard](https://supabase.com/dashboard/project/vwnoukiccjbwhfbwsypg)
-- **Owner account:** `tyrone.nicholas@gmail.com`
-- **Google Auth project:** `formidable-pact-464910-h9`, displayed as MultiChat ([OAuth clients](https://console.cloud.google.com/auth/clients?project=formidable-pact-464910-h9), [Audience/test users](https://console.cloud.google.com/auth/audience?project=formidable-pact-464910-h9))
-
 Use Node.js **24.x** and run `npm ci` on a fresh checkout or after lockfile changes. Obtain existing `.env.local` values securely using [`.env.example`](.env.example) as the list of names. Reuse the configured projects, OAuth client and `AUTH_HANDOFF_SECRET`. Skip initial provisioning and [run locally](#3-run-locally).
 
 **Localhost shares production data and spending.** The Next.js app takes its Supabase target from `.env.local`. Changing `supabase/config.toml` has no effect on that target. Chats, prompts, usage and the sign-in email quota are shared. Each browser, origin and installed PWA needs its own session.
@@ -110,17 +102,13 @@ Complete Google's Branding/Audience configuration. If the app is in Testing mode
 
 ### Configure sign-in URLs
 
-In Supabase **Authentication → URL Configuration**, set the Site URL to your production origin. For the existing deployment it is:
-
-```text
-https://multichat-topaz.vercel.app
-```
+In Supabase **Authentication → URL Configuration**, set the Site URL to your production origin. 
 
 Allow these redirects, replacing the production origin if you deploy elsewhere:
 
 ```text
-https://multichat-topaz.vercel.app/auth/callback
-https://multichat-topaz.vercel.app/auth/callback?attempt=*
+https://your-appname.vercel.app/auth/callback
+https://your-appname.vercel.app/auth/callback?attempt=*
 http://127.0.0.1:3000/auth/callback
 http://127.0.0.1:3000/auth/callback?attempt=*
 ```
@@ -156,7 +144,7 @@ Install the Vercel CLI if needed, then sign in and link the intended project:
 npm install --global vercel
 vercel login
 # Existing deployment:
-vercel link --project multichat
+vercel link --project your-project-name
 ```
 
 For your own instance, use `vercel link` and choose/create your own project instead. Run from the repository root and use Node.js 24.x. The repository config selects Next.js and the London function region.
