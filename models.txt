@@ -1,10 +1,10 @@
 ~deepseek/deepseek-pro-latest
 anthropic/claude-sonnet-5.5
-deepseek/deepseek-v4.1-flash-1017
+deepseek/deepseek-v4.1-flash-1214
+google/gemini-helium
 google/gemini-3.8-flash
-google/gemini-4-hydrogen
 inclusionai/ling-3.2-flash
-meta/muse-ember
+meta/muse-ember-1.1
 meta/muse-spark-1.3
 minimax/minimax-m4
 moonshotai/kimi-k3
